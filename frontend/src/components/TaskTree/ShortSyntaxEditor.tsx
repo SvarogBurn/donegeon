@@ -15,6 +15,7 @@ const CHIP_STYLES: Record<SyntaxToken["kind"], string> = {
   list: "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300",
   // The notes icon's paper yellow.
   note: "bg-[#EFD276] text-stone-800",
+  breakdown: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
 };
 
 /** A date already passed (red, as overdue is); a shortcut that stays text (grey, words saying why). */

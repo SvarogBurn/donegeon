@@ -39,3 +39,7 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false

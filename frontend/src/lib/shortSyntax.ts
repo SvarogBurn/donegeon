@@ -21,7 +21,7 @@ export interface SyntaxContext {
   pointsOff?: boolean;
 }
 
-export type TokenKind = "tag" | "goal" | "hard" | "soft" | "today" | "repeat" | "points" | "list" | "note";
+export type TokenKind = "tag" | "goal" | "hard" | "soft" | "today" | "repeat" | "points" | "list" | "note" | "breakdown";
 
 /** One shortcut found in the text: where it was typed, and what it says in the preview under the field. */
 export interface SyntaxToken {
@@ -51,11 +51,13 @@ export interface ParsedTask {
   persistent?: boolean;
   /** Everything typed after "//". */
   notes?: string;
+  /** !breakdown: steps for it are suggested once it is saved. */
+  breakdown?: boolean;
   tokens: SyntaxToken[];
 }
 
 /** The characters that start a shortcut. A backslash in front of one keeps it as text. */
-const TRIGGERS = "#^@~/";
+const TRIGGERS = "#^@~/!";
 /** Deadlines are for main tasks and their direct subtasks, as on the server. */
 const MAX_DEADLINE_DEPTH = 1;
 
@@ -84,8 +86,8 @@ function readName(rest: string, known: Named[]): { name: string; id?: string } |
 
 /**
  * Reads the shortcuts typed into a task's title: #tag, ^goal, @date (hard deadline), ~date (soft deadline),
- * @today / @now (do today), @persistent (done again and again), @every ... (a schedule), 5p (points), /list and
- * // note (the rest of the text). Each counts only at the start of a
+ * @today / @now (do today), @persistent (done again and again), @every ... (a schedule), 5p (points), /list,
+ * !breakdown (steps suggested for it) and // note (the rest of the text). Each counts only at the start of a
  * word. What can't apply (a second deadline, a list on a subtask, a list nobody made, ...) stays in the title
  * as it was typed, so nothing goes missing without a trace.
  */
@@ -172,6 +174,12 @@ export function parseShortSyntax(text: string, ctx: SyntaxContext): ParsedTask {
         const unused = parseDayWords(rest, ctx.today);
         if (unused) skip(at, 1 + unused.length, mark === "@" ? "hard" : "soft", noDeadlineBecause());
       }
+    } else if (mark === "!") {
+      // Only the word itself: any other "!word" is text ("!important").
+      const breakdown = !parsed.breakdown && rest.match(/^(breakdown|bd)(?=\s|$)/i);
+      if (!breakdown) continue;
+      parsed.breakdown = true;
+      at = take(at, 1 + breakdown[0].length, "breakdown", "break down") - 1;
     } else if (parsed.points === undefined && !ctx.pointsOff) {
       const points = text.slice(at).match(/^(\d{1,10})p(?=\s|$)/i);
       if (!points || Number(points[1]) > MAX_POINTS) continue;
@@ -253,6 +261,7 @@ function suggestionsFor(mark: string, query: string, ctx: SyntaxContext): Sugges
   if (mark === "#") return nameSuggestions(mark, query, ctx.tags, "Tag", true);
   if (mark === "^") return nameSuggestions(mark, query, ctx.goals, "Goal", true);
   if (mark === "/") return ctx.depth === 0 ? nameSuggestions(mark, query, ctx.lists, "List", false) : [];
+  if (mark === "!") return "breakdown".startsWith(query.toLowerCase()) ? [{ insert: "!breakdown", detail: "Steps for it" }] : [];
   return dateSuggestions(mark, query, ctx);
 }
 
@@ -286,6 +295,7 @@ export const SYNTAX_HELP: [type: string, does: string, example: string][] = [
   ["@persistent", "Persistent: done again and again, with no schedule. Its subtasks come back unticked each time.", "Drink water @persistent"],
   ["5p", "Its points, instead of the list's amount.", "Clean the oven 20p"],
   ["/list", "Puts it in that list, whichever box you type in.", "Buy milk /Chores"],
+  ["!breakdown", "Suggests the steps to do it, once it's added: keep, change and reorder them, then add them as its subtasks. Needs a connection.", "Clean the kitchen !breakdown"],
   ["// note", "The rest of what you type is the task's note. Lists (* or - at a line's start) and **bold** and the like work in it.", "Call the plumber // ask about the boiler"],
   ["\\", "In front of a shortcut keeps it as plain text.", "Fix \\#home sign"],
   ["--- title", "At the start, in a list: a divider there instead of a task, to split the list into parts.", "--- Evenings"],

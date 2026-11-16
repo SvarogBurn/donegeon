@@ -9,6 +9,7 @@ import { FONT_STACKS, textFont } from "../../lib/fonts";
 import { useOnline } from "../../lib/offline/online";
 import { useAppLayout } from "../../lib/standalone";
 import { BigMoment } from "../BigMoment";
+import { BreakdownPanel } from "../BreakdownPanel";
 import { BreakReminder } from "../BreakReminder";
 import { KeyCursor } from "../KeyCursor";
 import { NotificationPlanner } from "../Notifications/NotificationPlanner";
@@ -124,6 +125,7 @@ export function AppShell() {
       <NavBar user={user} />
       <Tutorial user={user} />
       <RefusalPopup />
+      <BreakdownPanel />
       <TapTips />
       <KeyCursor />
       <LearnHints />

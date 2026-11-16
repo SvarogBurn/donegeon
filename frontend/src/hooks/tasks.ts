@@ -4,9 +4,11 @@ import * as goalsApi from "../api/goals";
 import * as listsApi from "../api/lists";
 import * as tagsApi from "../api/tags";
 import * as tasksApi from "../api/tasks";
+import { openBreakdown } from "../lib/breakdown";
 import { localDate } from "../lib/clock";
 import { typedDivider } from "../lib/dividers";
 import { newId } from "../lib/offline/changes";
+import { findNode } from "../lib/optimisticToggle";
 import { parseShortSyntax, parseTitleEdit, type SyntaxContext } from "../lib/shortSyntax";
 import type { Goal, List, Tag, TaskTreeNode } from "../types";
 import { useGoals, useTags } from "./labels";
@@ -88,6 +90,9 @@ export function useSyntaxContext(parentId?: string | null): SyntaxContext {
   );
 }
 
+/** The title of the task a new one goes under, for !breakdown: what it is part of. */
+const parentTitle = (trees: TaskTreeNode[], parentId: string | null | undefined) => (parentId ? findNode(trees, parentId)?.title : undefined);
+
 /** The tags, goals and lists the shortcuts are read against: those kept on the device when offline, rather than waiting for the server. */
 async function syntaxLists(queryClient: QueryClient) {
   const get = <T,>(queryKey: string[], queryFn: () => Promise<T[]>) =>
@@ -155,6 +160,7 @@ export function useAddTask() {
           notes: typed.notes,
         };
         mutate({ tags: newTags, goals: newGoals, task }, options);
+        if (typed.breakdown) openBreakdown({ taskId: task.id, title: typed.title, notes: typed.notes, parent: parentTitle(trees, place.parentId), existing: [] });
         return task.id;
       } catch (error) {
         setTypo(error as Error);
@@ -206,6 +212,10 @@ export function useEditTask() {
         const inList = moves ? trees.filter((tree) => tree.listId === typed.listId && tree.id !== node.id) : [];
         mutate({ id: node.id, tags: newTags, goals: newGoals, changes, move: moves ? { parentId: null, listId: typed.listId!, index: inList.length, after: inList.at(-1)?.id ?? null } : null }, options);
         options?.onApplied?.(typed.title);
+        if (typed.breakdown) {
+          const notes = changes.notes ?? node.notes ?? undefined;
+          openBreakdown({ taskId: node.id, title: typed.title, notes, parent: parentTitle(trees, node.parentId), existing: node.children.map((child) => child.title) });
+        }
       } catch (error) {
         setTypo(error as Error);
         options?.onError?.(error as Error);

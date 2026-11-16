@@ -156,6 +156,14 @@ describe("parseShortSyntax", () => {
     expect(parse("a \\// b").title).toBe("a // b");
     expect(parse("a \\// b").notes).toBeUndefined();
   });
+
+  it("reads !breakdown and !bd, on a subtask too, and keeps any other !word, a ! inside a word or after a backslash as text", () => {
+    expect(parse("Clean the kitchen !breakdown")).toMatchObject({ title: "Clean the kitchen", breakdown: true, tokens: [{ kind: "breakdown" }] });
+    expect(parse("!BD Clean", 1)).toMatchObject({ title: "Clean", breakdown: true });
+    expect(parse("Wow! !important").title).toBe("Wow! !important");
+    expect(parse("Wow! !important").breakdown).toBeUndefined();
+    expect(parse("Clean \\!breakdown")).toMatchObject({ title: "Clean !breakdown", tokens: [] });
+  });
 });
 
 describe("chips that warn", () => {
@@ -225,6 +233,12 @@ describe("activeToken", () => {
     for (const insert of all) expect(parse(`x ${insert}`), insert).toMatchObject({ title: "x" });
     expect(inserts("x @to")).toEqual(["@today", "@tomorrow"]);
     expect(at("x @25/12")?.suggestions).toEqual([{ insert: "@25/12", detail: "hard Fri 25/12" }]);
+  });
+
+  it("offers !breakdown while what is typed could still become it", () => {
+    expect(inserts("Clean !")).toEqual(["!breakdown"]);
+    expect(inserts("Clean !bre")).toEqual(["!breakdown"]);
+    expect(inserts("Wow !x")).toEqual([]);
   });
 
   it("is over once the shortcut is", () => {

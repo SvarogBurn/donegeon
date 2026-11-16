@@ -1303,6 +1303,20 @@
   .nes-btn.plus-button[aria-expanded="true"]::after {
     box-shadow: inset -6px -6px #9fb6e8;
   }
+  /* The breakdown panel's "Add these": the same pale blue as the "+", as it too adds tasks. */
+  .nes-btn.breakdown-add {
+    color: #000;
+    background-color: #cbdbfc;
+  }
+  .nes-btn.breakdown-add::after {
+    box-shadow: inset -4px -4px #9fb6e8;
+  }
+  .nes-btn.breakdown-add:is(:hover, [data-key-hover]) {
+    background-color: #bccef7;
+  }
+  .nes-btn.breakdown-add:is(:hover, [data-key-hover])::after {
+    box-shadow: inset -6px -6px #9fb6e8;
+  }
   /*
    * Rounded the pixel-art way: the corners are cut in steps of one block (--p), along a quarter circle 10 blocks
    * in radius. On something 20 blocks tall that makes a pill.

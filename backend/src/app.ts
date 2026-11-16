@@ -8,6 +8,7 @@ import { localDateMiddleware } from "./lib/localDate.js";
 import { keepSessionAlive, sessions } from "./lib/sessions.js";
 import { requireAuth } from "./middleware/requireAuth.js";
 import { authRouter } from "./routes/auth.routes.js";
+import { breakdownRouter } from "./routes/breakdown.routes.js";
 import { dashboardRouter } from "./routes/dashboard.routes.js";
 import { feedbackRouter } from "./routes/feedback.routes.js";
 import { foldersRouter } from "./routes/folders.routes.js";
@@ -79,6 +80,7 @@ export function createApp() {
   api.use("/feedback", requireAuth, feedbackRouter);
   api.use("/stories", requireAuth, storiesRouter);
   api.use("/people", requireAuth, peopleRouter);
+  api.use("/breakdown", requireAuth, breakdownRouter);
   // Its own requireAuth: the hourly call that wakes the server comes with a secret, not a session.
   api.use("/notifications", notificationsRouter);
   api.use((_req, _res) => {

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from "react-dom";
 import { PixelCheckbox } from "../PixelCheckbox";
 import { PushNotice, ReminderEditor, TimeField } from "../Notifications/ReminderEditor";
+import { useOpenBreakdown } from "../../hooks/breakdown";
 import { useGoals, useTags } from "../../hooks/labels";
 import { useLists } from "../../hooks/lists";
 import { useMoveRound, usePlaceInWeek, useSetToday, useSetWeek, useUpdateTask } from "../../hooks/tasks";
@@ -439,6 +440,7 @@ function Reminders({ node }: { node: TaskTreeNode }) {
 
 export function TaskMenu({ node, depth, onAddSubtask, onOpenNote, actions }: Props) {
   const tree = useTree();
+  const openBreakdown = useOpenBreakdown();
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -555,10 +557,15 @@ export function TaskMenu({ node, depth, onAddSubtask, onOpenNote, actions }: Pro
               </div>
             )}
             {actions && <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-stone-200 pt-2 dark:border-stone-800" data-menu-part="actions">{actions(() => setIsOpen(false))}</div>}
-            <div className="flex justify-between border-t border-stone-200 pt-2 dark:border-stone-800">
+            <div className="flex flex-wrap justify-between border-t border-stone-200 pt-2 dark:border-stone-800">
               {onAddSubtask && (
                 <button type="button" className="btn-quiet" onClick={() => (setIsOpen(false), onAddSubtask())}>
                   Add subtask
+                </button>
+              )}
+              {onAddSubtask && (
+                <button type="button" className="btn-quiet" data-menu-part="breakdown" onClick={() => (setIsOpen(false), openBreakdown(node))}>
+                  Break it down
                 </button>
               )}
               <button type="button" className="btn-quiet inline-flex items-center gap-1" data-menu-part="note" onClick={() => (setIsOpen(false), onOpenNote())}>
