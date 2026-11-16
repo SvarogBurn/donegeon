@@ -124,25 +124,36 @@ export function levelsLost(health: Pick<Health, "knockouts" | "freezes"> & Parti
 
 // Dismissed notifications are this device's: the bell is a reminder, not part of the task.
 const DISMISSED_KEY = "donegeon.dismissedNotifications";
+// Notifications that need no answer, seen in the list (opened and closed) on this device: still listed, no longer counted.
+const SEEN_KEY = "donegeon.seenNotifications";
 
-export function readDismissed(): Set<string> {
+function readKeys(storageKey: string): Set<string> {
   try {
-    return new Set(JSON.parse(readStored(DISMISSED_KEY) ?? "[]") as string[]);
+    return new Set(JSON.parse(readStored(storageKey) ?? "[]") as string[]);
   } catch {
-    // Kept by an older version in another shape: nothing dismissed, then.
+    // Kept by an older version in another shape: nothing kept, then.
     return new Set();
   }
 }
+
+// Storage full or blocked: what was kept lasts until the page is closed.
+function saveKeys(storageKey: string, kept: Set<string>, shown: string[]) {
+  const live = shown.filter((key) => kept.has(key));
+  writeStored(storageKey, live.length ? JSON.stringify(live) : null);
+}
+
+export const readDismissed = () => readKeys(DISMISSED_KEY);
 
 /**
  * Keeps only what still means something (`shown`: the keys of what the bell could show now): a dismissal of a
  * deadline since moved or done, or of yesterday's morning message, is forgotten.
  */
-export function saveDismissed(dismissed: Set<string>, shown: string[]) {
-  const live = shown.filter((key) => dismissed.has(key));
-  // Storage full or blocked: the dismissal lasts until the page is closed.
-  writeStored(DISMISSED_KEY, live.length ? JSON.stringify(live) : null);
-}
+export const saveDismissed = (dismissed: Set<string>, shown: string[]) => saveKeys(DISMISSED_KEY, dismissed, shown);
+
+export const readSeen = () => readKeys(SEEN_KEY);
+
+/** As saveDismissed: a cheer read or a message gone is forgotten. */
+export const saveSeen = (seen: Set<string>, shown: string[]) => saveKeys(SEEN_KEY, seen, shown);
 
 // What came into Today by itself (a round due, a deadline near) and was taken out for the day, on this device: back tomorrow.
 const NOT_TODAY_KEY = "donegeon.notToday";

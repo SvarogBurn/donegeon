@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import * as notificationsApi from "../api/notifications";
 import { clockNow, localDate } from "../lib/clock";
-import { readDismissed, saveDismissed } from "../lib/notifications";
+import { readDismissed, readSeen, saveDismissed, saveSeen } from "../lib/notifications";
 import { buildSchedule } from "../lib/notifySchedule";
 import { changesWaiting } from "../lib/offline/changes";
 import { useOnline } from "../lib/offline/online";
@@ -54,26 +54,32 @@ export function usePushDevice() {
   return { state, serverKey: key.data, busy, turnOn, turnOff };
 }
 
+/** A set of notification keys kept on this device, one for the page, and adding to it. */
+function keyStore(read: () => Set<string>, save: (keys: Set<string>, shown: string[]) => void) {
+  let now: Set<string> | null = null;
+  const listeners = new Set<() => void>();
+  const snapshot = () => (now ??= read());
+  const onChange = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  const add = (keys: string[]) => {
+    now = new Set([...snapshot(), ...keys]);
+    save(now, [...now]);
+    for (const listener of listeners) listener();
+  };
+  return function useKeys(): [Set<string>, (keys: string[]) => void] {
+    return [useSyncExternalStore(onChange, snapshot), add];
+  };
+}
+
 // The dismissed notifications, one set for the page: both bells and the deadlines box read it, so a passed deadline
 // dismissed in one is gone from the others at once.
-let dismissedNow: Set<string> | null = null;
-const dismissListeners = new Set<() => void>();
-const dismissedSnapshot = () => (dismissedNow ??= readDismissed());
-function onDismissed(listener: () => void) {
-  dismissListeners.add(listener);
-  return () => void dismissListeners.delete(listener);
-}
-
-function dismissKeys(keys: string[]) {
-  dismissedNow = new Set([...dismissedSnapshot(), ...keys]);
-  saveDismissed(dismissedNow, [...dismissedNow]);
-  for (const listener of dismissListeners) listener();
-}
-
 /** This device's dismissed notifications (keys as in lib/notifications), and dismissing more. */
-export function useDismissed(): [Set<string>, (keys: string[]) => void] {
-  return [useSyncExternalStore(onDismissed, dismissedSnapshot), dismissKeys];
-}
+export const useDismissed = keyStore(readDismissed, saveDismissed);
+
+/** This device's notifications seen in the bell that need no answer: listed still, but not counted. */
+export const useSeen = keyStore(readSeen, saveSeen);
 
 // The plan last sent from this device, as a hash: the same plan isn't sent again.
 const SENT_KEY = "donegeon.notifyPlan";

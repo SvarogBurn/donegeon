@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { appNow, localDate } from "../../lib/clock";
 import { useHealth, usePressTask, useTaskTrees, useToggleTask } from "../../hooks/tasks";
-import { useDismissed } from "../../hooks/notifications";
+import { useDismissed, useSeen } from "../../hooks/notifications";
 import { useAcceptFriend, useIgnoreFriend, useInbox, useMarkCheersSeen } from "../../hooks/people";
 import { useDeadlineToday, useHealthOff, useMe, useNotifySettings, useTickedTasks } from "../../hooks/useAuth";
 import { formatDay } from "../../lib/dates";
-import { leftUndone, levelsLost, passedDeadlines, saveDismissed, type LeftUndone, type LevelLost, type PassedDeadline } from "../../lib/notifications";
+import { leftUndone, levelsLost, passedDeadlines, saveDismissed, saveSeen, type LeftUndone, type LevelLost, type PassedDeadline } from "../../lib/notifications";
 import { dueToday, findTask, type Planned } from "../../lib/notifySchedule";
 import { markNewsSeen, useUnseenNews } from "../../lib/newsSeen";
 import { normalizeLook } from "../../lib/character/profile";
@@ -50,6 +50,8 @@ const KIND_COLORS: Partial<Record<Planned["kind"], string>> = {
 };
 const timeOf = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 const requestKey = (id: string) => `request:${id}`;
+const cheerKey = (id: string) => `cheer:${id}`;
+const newsKey = (slug: string) => `news:${slug}`;
 
 /** The app's moment, again every minute: today's messages come into the bell at their hour. */
 function useMinute() {
@@ -72,7 +74,10 @@ function useMinute() {
  * whatever `bell` says, the levels lost to a knockout or a day missed that kept the streak (for a week, until
  * dismissed on this device), a tap opening the character. Before those,
  * whatever `bell` says, friend requests to answer and cheers not yet read, kept on the server, not on this device;
- * Dismiss all only quiets a request on this device (no count, no dot), it stays here to be answered. `inStrip` = the installed app's top strip (the list opens below);
+ * Dismiss all only quiets a request on this device (no count, no dot), it stays here to be answered. What needs no
+ * answer (cheers, News, levels lost, today's messages) stops counting once the list has been opened and closed, and
+ * stays listed (`useSeen`, this device); passed deadlines, left undone and requests count until answered or dismissed.
+ * `inStrip` = the installed app's top strip (the list opens below);
  * otherwise the browser's task bar along the bottom (it opens above), where the bell is teeny and `children` places it
  * (the clock puts it beside the time), and a click anywhere on them opens the list.
  */
@@ -138,14 +143,29 @@ export function Bell({
   const accept = useAcceptFriend();
   const ignore = useIgnoreFriend();
   const markSeen = useMarkCheersSeen();
-  const count = loudRequests.length + cheers.length + news.length + shownLost.length + shownMessages.length + shown.length + undone.length;
+  const listed = loudRequests.length + cheers.length + news.length + shownLost.length + shownMessages.length + shown.length + undone.length;
+  // What needs no answer, by key: once the list has been opened and closed, it is listed still but no longer counted.
+  const [seen, see] = useSeen();
+  const quiet = [...cheers.map(({ id }) => cheerKey(id)), ...news.map(({ slug }) => newsKey(slug)), ...[...shownLost, ...shownMessages].map((item) => item.key)];
+  const count = loudRequests.length + shown.length + undone.length + quiet.filter((key) => !seen.has(key)).length;
+  // Seen when the list closes, however it closes (the bell, Escape, a click outside, a row tapped).
+  const quietNow = useRef(quiet);
+  useEffect(() => {
+    quietNow.current = quiet;
+  });
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !isOpen) see(quietNow.current);
+    wasOpen.current = isOpen;
+  }, [isOpen, see]);
 
   useEffect(() => onOpenChange?.(isOpen || asking !== null || askingUndone !== null || isDevClock), [isOpen, asking, askingUndone, isDevClock, onOpenChange]);
   // Only once the tasks, the requests and the health are in: before that every dismissal would look out of date.
   useEffect(() => {
-    if (trees.length && (inbox || peopleOff) && (health.data || healthOff))
-      saveDismissed(dismissed, [...[...passed, ...messages, ...lost].map((item) => item.key), ...(inbox?.requests ?? []).map(({ id }) => requestKey(id))]);
-  }, [dismissed, passed, messages, lost, trees.length, inbox, peopleOff, health.data, healthOff]);
+    if (!(trees.length && (inbox || peopleOff) && (health.data || healthOff))) return;
+    saveDismissed(dismissed, [...[...passed, ...messages, ...lost].map((item) => item.key), ...(inbox?.requests ?? []).map(({ id }) => requestKey(id))]);
+    saveSeen(seen, [...[...messages, ...lost].map((item) => item.key), ...(inbox?.cheers ?? []).map(({ id }) => cheerKey(id)), ...unseenNews.map(({ slug }) => newsKey(slug))]);
+  }, [dismissed, seen, passed, messages, lost, unseenNews, trees.length, inbox, peopleOff, health.data, healthOff]);
 
   // A tap on a pushed "deadline passed" or "left undone" opens the app on /?bell=1: the list opens, where its new day is picked.
   useEffect(() => {
@@ -217,7 +237,7 @@ export function Bell({
           <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-3 py-2 dark:border-stone-700">
             <h2 className="font-pixel text-[10px]">Notifications</h2>
             {/* A request has no × of its own, so one alone still gets this. */}
-            {(count > 1 || loudRequests.length > 0) && (
+            {(listed > 1 || loudRequests.length > 0) && (
               <button
                 type="button"
                 className="btn-quiet text-xs"
@@ -233,7 +253,7 @@ export function Bell({
               </button>
             )}
           </div>
-          {count === 0 && requests.length === 0 ? (
+          {listed === 0 && requests.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-stone-500">Nothing new. {showsAll && "Today's reminders, "}Tasks left undone and deadlines whose day has passed show up here.</p>
           ) : (
             <ul className="max-h-[60svh] divide-y divide-stone-200 overflow-y-auto dark:divide-stone-700">
