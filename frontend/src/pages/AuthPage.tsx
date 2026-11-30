@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { TileFrame } from "../components/Tiles/TileFrame";
 import { useLogin, useMe } from "../hooks/useAuth";
 
@@ -11,8 +11,11 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
   // What is wrong before anything is sent, said in the same place as the server's answers (not the browser's bubbles).
   const [problem, setProblem] = useState<string | null>(null);
   const isSignup = mode === "signup";
+  // Sent here from a page that needs an account (the Secret Santa start page): back there once in.
+  const { state } = useLocation();
+  const from = typeof (state as { from?: unknown } | null)?.from === "string" ? (state as { from: string }).from : null;
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={from ?? "/"} replace />;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -66,7 +69,7 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
       </TileFrame>
       <p className="mt-4 text-center text-sm text-stone-500">
         {isSignup ? "Already have an account? " : "New here? "}
-        <Link className="text-emerald-700 underline dark:text-emerald-400" to={isSignup ? "/login" : "/signup"}>
+        <Link className="text-emerald-700 underline dark:text-emerald-400" to={isSignup ? "/login" : "/signup"} state={from ? { from } : undefined}>
           {isSignup ? "Log in" : "Create an account"}
         </Link>
       </p>

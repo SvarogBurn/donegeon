@@ -230,7 +230,14 @@ export function NewsPage() {
       )}
       <div id="stories" className="scroll-mt-20 space-y-4" data-text="box">
         <h2 className="news-title text-center">Community corner</h2>
-        <p className="news-heading text-center text-sm" data-news-corner>Under construction</p>
+        {/* Secret Santa (my drafts of the words): straight to the user's own group, whose page is the link to share. */}
+        <div className="news-section mx-auto max-w-xl space-y-2 p-4 text-center" data-news-corner>
+          <h3 className="news-heading">Secret Santa</h3>
+          <p className="text-sm">Add everyone's names, share one link, draw the names. Everyone types their name on the link to see who they drew and to say what they'd like.</p>
+          <Link to="/secretsanta" className="news-button inline-block" data-news-santa>
+            Secret Santa →
+          </Link>
+        </div>
       </div>
     </Paper>
   );

@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit",
     "migrate": "prisma migrate dev",
     "migrate:deploy": "node scripts/migrate.mjs",
-    "santa:tunnel": "node --env-file=.env.santa dist/backend/src/index.js",
     "studio": "prisma studio",
     "lint": "oxlint src"
   },

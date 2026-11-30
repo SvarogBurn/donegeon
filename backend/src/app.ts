@@ -8,7 +8,6 @@ import { HttpError } from "./lib/httpError.js";
 import { purgeAfterChanges } from "./lib/jobs.js";
 import { changedByMiddleware } from "./lib/changedBy.js";
 import { localDateMiddleware } from "./lib/localDate.js";
-import { santaMoveGate } from "./lib/santaMove.js";
 import { keepSessionAlive, sessions } from "./lib/sessions.js";
 import { requireAuth } from "./middleware/requireAuth.js";
 import { authRouter } from "./routes/auth.routes.js";
@@ -65,9 +64,6 @@ export function createApp() {
   // A note may be a million characters long: more room for its requests (body-parser skips a body already read).
   app.use("/api/notes", express.json({ limit: "4mb" }));
   app.use(express.json({ limit: "100kb" }));
-
-  // Secret Santa run here for a while, moved to the hosted database once it is back (lib/santaMove.ts; only with its setting).
-  if (process.env.SANTA_MOVE_TO_DATABASE_URL) app.use(santaMoveGate);
 
   // For the host's "is it up?" check and the app's, before the sessions: needs no login, and asks the database nothing
   // unless it was found away (lib/database.ts). `database: false` makes the app keep its changes on the device meanwhile.

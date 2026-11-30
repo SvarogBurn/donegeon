@@ -94,6 +94,21 @@ santaRouter.post("/", async (req, res) => {
   res.status(201).json(group);
 });
 
+// A member's own page put on the logged-in user's profile (the box under their character): their username written on it,
+// when it has none yet. One with another username stays theirs.
+santaRouter.post("/claim/:token", async (req, res) => {
+  checkTries(req);
+  const [me, member] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId(req) }, select: { username: true } }),
+    prisma.santaMember.findUnique({ where: { token: String(req.params.token) }, select: { id: true, username: true } }),
+  ]);
+  if (!me) throw new HttpError(401, "Not logged in");
+  if (!member) wrongTry(req, new HttpError(404, "This link doesn't lead to anyone: ask your organizer for yours"));
+  if (member.username && !sameName(member.username, me.username)) throw new HttpError(409, "This page is already on someone else's profile");
+  if (!member.username) await prisma.santaMember.update({ where: { id: member.id }, data: { username: me.username } });
+  res.status(204).end();
+});
+
 // The organizer's page: everyone's name, username, email and link, and whether they wrote a wishlist. Never who draws whom.
 santaRouter.get("/:id", async (req, res) => {
   const group = await ownGroup(req);
@@ -209,7 +224,7 @@ async function memberByToken(req: Request) {
   checkTries(req);
   const member = await prisma.santaMember.findUnique({
     where: { token: String(req.params.token) },
-    select: { id: true, groupId: true, name: true, wishlist: true, group: { select: { assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
+    select: { id: true, groupId: true, name: true, wishlist: true, username: true, group: { select: { assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
   });
   return member ?? wrongTry(req, new HttpError(404, "This link doesn't lead to anyone: ask your organizer for yours"));
 }
@@ -224,7 +239,8 @@ santaLinkRouter.get("/me/:token", async (req, res) => {
   const others = await prisma.santaMember.findMany({ where: { groupId: member.groupId, id: { not: member.id }, wishlist: { not: null } }, select: { wishlist: true } });
   res.json({
     group: member.group,
-    me: { name: member.name, wishlist: member.wishlist ?? "" },
+    // onAccount: on someone's Donegeon profile (by username); which one isn't said.
+    me: { name: member.name, wishlist: member.wishlist ?? "", onAccount: !!member.username },
     draws: member.group.assignedAt && member.draws ? { name: member.draws.name, wishlist: member.draws.wishlist ?? "" } : null,
     others: others.map(({ wishlist }) => wishlist!).sort((a, b) => a.localeCompare(b)),
   });

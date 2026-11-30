@@ -53,6 +53,16 @@ describe("ensureAwake", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("gives up at once when the server answers but its database can't, and is up once it can", async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ ok: true, database: false }), { status: 200 }));
+    await expect(status.ensureAwake(true)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(status.getServerStatus()).toMatchObject({ state: "down", databaseAway: true });
+    fetchMock.mockImplementation(async () => up());
+    await status.ensureAwake(true);
+    expect(status.getServerStatus()).toMatchObject({ state: "up", databaseAway: false });
+  });
+
   it("says it is waking only when that takes a while, then that it is up", async () => {
     fetchMock.mockImplementation(async () => asleep());
     const seen: string[] = [];

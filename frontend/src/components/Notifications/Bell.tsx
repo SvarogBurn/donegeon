@@ -6,6 +6,7 @@ import { appNow, localDate } from "../../lib/clock";
 import { useHealth, usePressTask, useTaskTrees, useToggleTask } from "../../hooks/tasks";
 import { useDismissed, useSeen } from "../../hooks/notifications";
 import { useAcceptFriend, useIgnoreFriend, useInbox, useMarkCheersSeen } from "../../hooks/people";
+import { useSantas } from "../../hooks/santa";
 import { useDeadlineToday, useHealthOff, useMe, useNotifySettings, useTickedTasks } from "../../hooks/useAuth";
 import { formatDay } from "../../lib/dates";
 import { leftUndone, levelsLost, passedDeadlines, saveDismissed, saveSeen, type LeftUndone, type LevelLost, type PassedDeadline } from "../../lib/notifications";
@@ -52,6 +53,7 @@ const timeOf = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String
 const requestKey = (id: string) => `request:${id}`;
 const cheerKey = (id: string) => `cheer:${id}`;
 const newsKey = (slug: string) => `news:${slug}`;
+const santaKey = (memberId: string) => `santa:${memberId}`;
 
 /** The app's moment, again every minute: today's messages come into the bell at their hour. */
 function useMinute() {
@@ -143,10 +145,14 @@ export function Bell({
   const accept = useAcceptFriend();
   const ignore = useIgnoreFriend();
   const markSeen = useMarkCheersSeen();
-  const listed = loudRequests.length + cheers.length + news.length + shownLost.length + shownMessages.length + shown.length + undone.length;
+  // Secret Santa groups the user is in by their username, once the names are drawn: whom they drew, until dismissed here.
+  const santas = useSantas();
+  const drawnSantas = useMemo(() => (santas.data?.joined ?? []).filter((member) => member.draws), [santas.data]);
+  const santaItems = drawnSantas.filter((member) => !dismissed.has(santaKey(member.memberId)));
+  const listed = santaItems.length + loudRequests.length + cheers.length + news.length + shownLost.length + shownMessages.length + shown.length + undone.length;
   // What needs no answer, by key: once the list has been opened and closed, it is listed still but no longer counted.
   const [seen, see] = useSeen();
-  const quiet = [...cheers.map(({ id }) => cheerKey(id)), ...news.map(({ slug }) => newsKey(slug)), ...[...shownLost, ...shownMessages].map((item) => item.key)];
+  const quiet = [...santaItems.map((member) => santaKey(member.memberId)), ...cheers.map(({ id }) => cheerKey(id)), ...news.map(({ slug }) => newsKey(slug)), ...[...shownLost, ...shownMessages].map((item) => item.key)];
   const count = loudRequests.length + shown.length + undone.length + quiet.filter((key) => !seen.has(key)).length;
   // Seen when the list closes, however it closes (the bell, Escape, a click outside, a row tapped).
   const quietNow = useRef(quiet);
@@ -162,10 +168,11 @@ export function Bell({
   useEffect(() => onOpenChange?.(isOpen || asking !== null || askingUndone !== null || isDevClock), [isOpen, asking, askingUndone, isDevClock, onOpenChange]);
   // Only once the tasks, the requests and the health are in: before that every dismissal would look out of date.
   useEffect(() => {
-    if (!(trees.length && (inbox || peopleOff) && (health.data || healthOff))) return;
-    saveDismissed(dismissed, [...[...passed, ...messages, ...lost].map((item) => item.key), ...(inbox?.requests ?? []).map(({ id }) => requestKey(id))]);
-    saveSeen(seen, [...[...messages, ...lost].map((item) => item.key), ...(inbox?.cheers ?? []).map(({ id }) => cheerKey(id)), ...unseenNews.map(({ slug }) => newsKey(slug))]);
-  }, [dismissed, seen, passed, messages, lost, unseenNews, trees.length, inbox, peopleOff, health.data, healthOff]);
+    if (!(trees.length && (inbox || peopleOff) && (health.data || healthOff) && (santas.data || santas.isError))) return;
+    const santaKeys = drawnSantas.map((member) => santaKey(member.memberId));
+    saveDismissed(dismissed, [...[...passed, ...messages, ...lost].map((item) => item.key), ...(inbox?.requests ?? []).map(({ id }) => requestKey(id)), ...santaKeys]);
+    saveSeen(seen, [...[...messages, ...lost].map((item) => item.key), ...(inbox?.cheers ?? []).map(({ id }) => cheerKey(id)), ...unseenNews.map(({ slug }) => newsKey(slug)), ...santaKeys]);
+  }, [dismissed, seen, passed, messages, lost, unseenNews, trees.length, inbox, peopleOff, health.data, healthOff, santas.data, santas.isError, drawnSantas]);
 
   // A tap on a pushed "deadline passed" or "left undone" opens the app on /?bell=1: the list opens, where its new day is picked.
   useEffect(() => {
@@ -243,7 +250,7 @@ export function Bell({
                 className="btn-quiet text-xs"
                 data-dismiss-all
                 onClick={() => {
-                  dismiss([...[...shownLost, ...shownMessages, ...shown].map((item) => item.key), ...loudRequests.map(({ id }) => requestKey(id))]);
+                  dismiss([...[...shownLost, ...shownMessages, ...shown].map((item) => item.key), ...loudRequests.map(({ id }) => requestKey(id)), ...santaItems.map((member) => santaKey(member.memberId))]);
                   undone.filter(hasHome).forEach(drop);
                   if (news.length) markNewsSeen(news.map((feature) => feature.slug));
                   if (cheers.length) markSeen.mutate(cheers.map((cheer) => cheer.id));
@@ -272,6 +279,29 @@ export function Bell({
                       Ignore
                     </button>
                   </span>
+                </li>
+              ))}
+              {santaItems.map((member) => (
+                <li key={member.memberId} className="flex items-start gap-1 hover:bg-stone-100 dark:hover:bg-stone-800">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 px-3 py-2 text-left"
+                    data-notification-santa={member.name}
+                    onClick={() => {
+                      setIsOpen(false);
+                      void navigate(`/secretsanta/me/${member.token}`);
+                    }}
+                  >
+                    <span className="flex items-center gap-1.5 font-pixel text-[8px] text-red-700 dark:text-red-400">
+                      <span className="size-1.5 flex-none bg-current" aria-hidden />
+                      Secret Santa
+                    </span>
+                    <span className="mt-1 block truncate text-sm">You drew {member.draws}</span>
+                    <span className="mt-0.5 block text-xs text-stone-500">Tap to see what they'd like</span>
+                  </button>
+                  <button type="button" className="btn-quiet px-2 py-2 text-base leading-none" aria-label="Dismiss" title="Dismiss" onClick={() => dismiss([santaKey(member.memberId)])}>
+                    ×
+                  </button>
                 </li>
               ))}
               {cheers.map((cheer) => (

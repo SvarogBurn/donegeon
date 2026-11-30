@@ -16,11 +16,11 @@ const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
 /**
  * Says so at the top of the page while offline (changes made meanwhile wait on the device and are saved once
  * it's back, even if the app is closed in between), while the server is being woken, when it can't be reached
- * at all, while the waiting changes are being saved, and when a change was lost on the way or couldn't be saved.
+ * at all, when it answers but its database can't be (the changes wait the same way), while the waiting changes are being saved, and when a change was lost on the way or couldn't be saved.
  * The last stays until it is dismissed: whoever made the change may have looked away since.
  */
 export function ServerStatus() {
-  const { state, failure } = useSyncExternalStore(onServerStatus, getServerStatus);
+  const { state, failure, databaseAway } = useSyncExternalStore(onServerStatus, getServerStatus);
   const online = useOnline();
   const waiting = useIsMutating({ predicate: (mutation) => mutation.options.scope?.id === CHANGES_SCOPE });
 
@@ -51,7 +51,15 @@ export function ServerStatus() {
           Waking the server up… your changes will be saved as soon as it answers.
         </p>
       )}
-      {!offline && state === "down" && (
+      {!offline && state === "down" && databaseAway && (
+        <p role="status" data-database-away className={`${NOTICE} border-amber-500 text-amber-800 dark:text-amber-300`}>
+          {waiting > 0 ? `The database is resting · ${changes(waiting)} waiting, saved when it's back.` : "The database is resting · your changes are saved when it's back."}
+          <button type="button" className="underline" onClick={tryAgain}>
+            Try again
+          </button>
+        </p>
+      )}
+      {!offline && state === "down" && !databaseAway && (
         <p role="alert" className={`${NOTICE} ${RED}`}>
           {waiting > 0 ? `Can't reach the server. ${changes(waiting)} waiting on this device.` : "Can't reach the server."}
           <button type="button" className="underline" onClick={tryAgain}>

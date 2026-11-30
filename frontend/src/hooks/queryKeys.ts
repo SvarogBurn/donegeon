@@ -28,3 +28,5 @@ export const STORIES = ["stories"];
 export const FEEDBACK = ["feedback"];
 /** Under FEEDBACK, so a letter sent refreshes both. */
 export const FEEDBACK_SENT = ["feedback", "sent"];
+// Secret Santa: the user's groups, one group's page (+ "group", id), a member's own page (+ "me", token), a group's link (+ "code").
+export const SANTA = ["santa"];

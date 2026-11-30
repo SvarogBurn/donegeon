@@ -1,0 +1,248 @@
+/*
+ * The Secret Santa pages' Christmas (Christmas.tsx). In no layer, as NES.css is, so its resets (margins) don't win over
+ * it; so nothing here should be overridden by a Tailwind class: `.santa-wide-only` hides on a phone instead of max-sm:hidden.
+ */
+.santa-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-x: clip;
+  /* The night's green under the backdrop too, wherever a long page goes past it. */
+  background: #11351f;
+}
+.santa-page > :not(.santa-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
+/* One picture, or one frame of a sheet, its pixels kept square-edged. */
+.santa-art {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.santa-mirrored {
+  scale: -1 1;
+}
+/* Shown from a small tablet up only. */
+@media (width < 40rem) {
+  .santa-wide-only {
+    display: none !important;
+  }
+}
+.santa-inline {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+  line-height: 0;
+}
+
+/* A winter night, pine green, behind everything. */
+.santa-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #0a2116 0%, #11351f 55%, #1b4a2b 100%);
+}
+/* The two big trees: as tall as the screen, half of each past its edge. On a computer screen only. */
+.santa-half-tree {
+  position: absolute;
+  bottom: 0;
+  display: none;
+  height: 100%;
+  aspect-ratio: 74 / 123;
+}
+.santa-half-tree-left {
+  left: 0;
+  translate: -50% 0;
+}
+.santa-half-tree-right {
+  right: 0;
+  translate: 50% 0;
+}
+@media (width >= 64rem) {
+  .santa-half-tree {
+    display: block;
+  }
+}
+
+.santa-snow > span {
+  position: absolute;
+  top: -12px;
+  background: #f4f8fb;
+  opacity: 0.85;
+  animation-name: santa-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/*
+ * The garland where the logo was: the pine rope (24x12 art pixels, 2x, repeated across), the star on its middle, and
+ * the baubles evenly spaced under it, swinging a little.
+ */
+.santa-garland {
+  position: relative;
+  height: 128px;
+}
+.santa-rope {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  left: 0;
+  height: 24px;
+  background: url("../../../../assets/christmas/drawn/24x12garland_rope_v1.svg") 0 0 / 48px 24px repeat-x;
+  image-rendering: pixelated;
+}
+.santa-hangs {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-evenly;
+}
+.santa-hang {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  animation: santa-swing 3.2s ease-in-out infinite alternate;
+}
+.santa-thread {
+  width: 2px;
+  background: #c9902a;
+}
+.santa-garland-star {
+  margin-top: -28px;
+}
+
+/* Along the bottom: reindeer standing on the snow. */
+.santa-field {
+  margin-top: auto;
+  padding-top: 48px;
+}
+.santa-herd {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 96px;
+}
+.santa-ground {
+  height: 32px;
+  background: #e6eff5;
+  box-shadow: inset 0 4px 0 #ffffff, inset 0 -4px 0 #c9d8e3;
+}
+
+/* Words straight on the green, outside the boxes. */
+.santa-on-green {
+  color: #d5e6d9;
+}
+.santa-on-green a {
+  color: #fbefd5;
+}
+
+/*
+ * The start page's title, in the News' blackletter: whole multiples of its grid of 24. Over NES.css's own h1.
+ */
+.santa-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-family: "Jacquard 24", var(--font-pixel);
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 1;
+  color: #fbefd5;
+  text-align: center;
+  text-shadow: 4px 4px 0 #8e1b1b;
+}
+@media (width >= 40rem) {
+  .santa-title {
+    font-size: 72px;
+  }
+}
+@media (width >= 64rem) {
+  .santa-title {
+    font-size: 96px;
+  }
+}
+
+/*
+ * The start page's button: round, drawn in pixels (40x40 art pixels: 4x, 5x from a small tablet up), its word in the
+ * blackletter. Pressed: the drawing lit from below, the word a pixel lower.
+ */
+.santa-start {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: url("../../../../assets/christmas/drawn/40x40button_round_v1.svg") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  font-family: "Jacquard 24", var(--font-pixel);
+  font-size: 48px;
+  line-height: 1;
+  color: #fbefd5;
+  text-shadow: 4px 4px 0 #6a140d;
+}
+.santa-start:active:not(:disabled) {
+  padding-top: 4px;
+  padding-bottom: 0;
+  background-image: url("../../../../assets/christmas/drawn/40x40button_round_pressed_v1.svg");
+}
+.santa-start:focus-visible {
+  outline: 4px solid #ffe27a;
+  outline-offset: 4px;
+}
+.santa-start:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+@media (width >= 40rem) {
+  .santa-start {
+    width: 200px;
+    height: 200px;
+    font-size: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .santa-snow {
+    display: none;
+  }
+  .santa-hang {
+    animation: none;
+  }
+}
+html[data-calm] .santa-snow {
+  display: none;
+}
+html[data-calm] .santa-hang {
+  animation: none;
+}
+
+@keyframes santa-fall {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--drift) 105vh;
+  }
+}
+@keyframes santa-swing {
+  from {
+    rotate: -4deg;
+  }
+  to {
+    rotate: 4deg;
+  }
+}

@@ -383,3 +383,44 @@ export interface CombinedCountdown {
   items: CombinedItem[];
   rows: CombinedRow[];
 }
+
+/** A group the user is in by their username: their own page's link, and whom they draw once names are drawn. */
+export interface SantaJoined {
+  memberId: string;
+  name: string;
+  token: string;
+  /** The organizer's name in the group. */
+  organizer: string | null;
+  /** The user's own group. */
+  own: boolean;
+  assignedAt: string | null;
+  draws: string | null;
+}
+
+export interface SantaMember {
+  id: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  token: string;
+  isOrganizer: boolean;
+  hasWishlist: boolean;
+}
+
+/** The organizer's page: never who draws whom. */
+export interface SantaGroup {
+  id: string;
+  code: string;
+  assignedAt: string | null;
+  members: SantaMember[];
+}
+
+/** A member's own page, opened by their link. */
+export interface SantaPage {
+  group: { assignedAt: string | null };
+  /** onAccount: on someone's Donegeon profile (by username). Not sent by the Cloudflare build. */
+  me: { name: string; wishlist: string; onAccount?: boolean };
+  draws: { name: string; wishlist: string } | null;
+  /** Everyone else's wishlist, with no names. */
+  others: string[];
+}

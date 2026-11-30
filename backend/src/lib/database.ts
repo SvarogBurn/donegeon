@@ -55,6 +55,10 @@ let probing: Promise<boolean> | null = null;
 
 export const isAway = () => away;
 
+const backListeners: (() => unknown)[] = [];
+/** Called each time a probe finds the database back (and migrated). */
+export const onDatabaseBack = (listener: () => unknown) => void backListeners.push(listener);
+
 /** A request found the database away: until a probe finds it back, every request is answered 503 at once. */
 export function markAway() {
   if (!away) console.log("The database can't be reached: answering 503 until it is back");
@@ -82,6 +86,7 @@ async function probe(): Promise<boolean> {
     if (away) console.log("The database is back");
     away = false;
     pending = false;
+    for (const listener of backListeners) void listener();
     return true;
   } catch (err) {
     if (!isDatabaseAway(err)) {

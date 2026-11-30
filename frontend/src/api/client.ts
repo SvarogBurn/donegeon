@@ -11,7 +11,10 @@ export class ApiError extends Error {
   }
 }
 
-/** What the host answers in the server's place; the app itself never sends these. */
+/**
+ * What the host answers in the server's place, and the server's own 503 while its database can't be reached
+ * (backend lib/database.ts): either way the request never got as far as the database, so a change is sent again later.
+ */
 const HOST_ERRORS = [502, 503, 504];
 const RETRIES = 2;
 /**

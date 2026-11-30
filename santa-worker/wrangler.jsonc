@@ -1,0 +1,31 @@
+// Donegeon's Secret Santa on Cloudflare (see README.md). Free plan: Workers, static assets and D1 need no card.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "donegeon-santa",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  // The app's Santa-only build (in frontend/: npm run build:santa). Every address the build hasn't is the app's own page
+  // (index.html); the API and the Secret Santa pages go to the Worker first (once moved, the pages redirect).
+  "assets": {
+    "directory": "../frontend/dist-santa",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/secretsanta", "/secretsanta/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "donegeon-santa",
+      // From `npx wrangler d1 create donegeon-santa`.
+      "database_id": "104a4124-a26e-44f7-b7f1-a60ac066fe74",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // The organizer's Donegeon username: the groups go to that account when they are brought into Donegeon.
+    "ORGANIZER_USERNAME": "reo",
+    "DONEGEON_ORIGIN": "https://donegeon.onrender.com"
+  }
+  // ORGANIZER_KEY is a secret: npx wrangler secret put ORGANIZER_KEY (and in .dev.vars for wrangler dev).
+}

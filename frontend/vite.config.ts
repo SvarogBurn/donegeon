@@ -80,6 +80,8 @@ export default defineConfig({
     // query cache kept in IndexedDB, see main.tsx), and shows pushed notifications. It never answers /api. A deploy
     // reaches the phone on its next open: the new worker takes over and the page reloads into it (see main.tsx). Not in dev.
     VitePWA({
+      // Not in the Secret Santa build for Cloudflare (npm run build:santa, see santa-worker/): a page of its own, no app to keep.
+      disable: process.env.VITE_SANTA_ONLY === "1",
       registerType: "autoUpdate",
       injectRegister: false,
       // public/manifest.webmanifest, linked from index.html.
@@ -92,8 +94,9 @@ export default defineConfig({
         clientsClaim: true,
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         // The fonts only some pick (lib/fonts.ts) and the pixel font's Greek and Cyrillic letters aren't fetched on the
-        // first visit, where they held up the phone's connection: each is kept once it is first used (below).
-        globIgnores: ["**/opendyslexic-*", "**/atkinson-hyperlegible-*", "**/press-start-2p-{cyrillic,cyrillic-ext,greek}-*"],
+        // first visit, where they held up the phone's connection: each is kept once it is first used (below). Nor the
+        // Secret Santa pages' two big tree sheets (assets/christmas/trees-animated, ~300 KB), fetched on those pages only.
+        globIgnores: ["**/opendyslexic-*", "**/atkinson-hyperlegible-*", "**/press-start-2p-{cyrillic,cyrillic-ext,greek}-*", "**/tree_large_{green,teal}_74x123-*"],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith("/assets/") && url.pathname.endsWith(".woff2"),

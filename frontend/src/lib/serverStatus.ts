@@ -10,6 +10,8 @@ export interface ServerStatus {
   state: ServerState;
   /** A change that was lost on the way, in words for the user; null when there is none to tell of. */
   failure: string | null;
+  /** The server answers, but its database can't be reached (asleep past its month's allowance, or down): "down" all the same. */
+  databaseAway: boolean;
 }
 
 /** An answer this recent means the server is awake; well under the time the host waits before putting it to sleep. */
@@ -22,7 +24,7 @@ const GIVE_UP_MS = 2 * 60_000;
 const AWAY_MS = 60_000;
 const WAITS_MS = [1000, 2000, 3000, 5000];
 
-let current: ServerStatus = { state: "up", failure: null };
+let current: ServerStatus = { state: "up", failure: null, databaseAway: false };
 // The page itself came from this server, unless the service worker kept it on the device: then the server may well
 // be asleep, and the first request asks first, so the wait shows as "Waking the server up…" instead of a page that hangs.
 let lastOk = typeof navigator !== "undefined" && navigator.serviceWorker?.controller ? 0 : Date.now();
@@ -31,7 +33,7 @@ const listeners = new Set<() => void>();
 
 function set(changes: Partial<ServerStatus>) {
   const next = { ...current, ...changes };
-  if (next.state === current.state && next.failure === current.failure) return;
+  if (next.state === current.state && next.failure === current.failure && next.databaseAway === current.databaseAway) return;
   current = next;
   listeners.forEach((listener) => listener());
 }
@@ -40,7 +42,7 @@ function set(changes: Partial<ServerStatus>) {
 export function markOk() {
   lastOk = Date.now();
   // While a check runs, it is the check that says when the server is up.
-  if (!check) set({ state: "up" });
+  if (!check) set({ state: "up", databaseAway: false });
 }
 
 /** The last request got no answer from the app: the next one asks first. */
@@ -59,13 +61,17 @@ const sleep = (ms: number) =>
     };
   });
 
-/** The app's own answer only: an error page of the host's does not count. */
-async function answers() {
+/**
+ * The app's own answer only: an error page of the host's does not count. "noDatabase": the server is up but its database
+ * isn't, which waking won't change.
+ */
+async function answers(): Promise<"up" | "noDatabase" | false> {
   try {
     const res = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(PING_TIMEOUT_MS) });
     if (!res.ok) return false;
     const body = await res.json().catch(() => null);
-    return body?.ok === true;
+    if (body?.ok !== true) return false;
+    return body.database === false ? "noDatabase" : "up";
   } catch {
     return false;
   }
@@ -79,16 +85,22 @@ async function wake() {
   const notice = setTimeout(() => current.state === "up" && set({ state: "waking" }), NOTICE_AFTER_MS);
   try {
     for (let attempt = 0; ; attempt++) {
-      if (await answers()) {
+      const answer = await answers();
+      if (answer === "up") {
         lastOk = Date.now();
-        set({ state: "up" });
+        set({ state: "up", databaseAway: false });
         return;
+      }
+      // Its changes wait on the device (lib/offline/online), and the app asks again now and then.
+      if (answer === "noDatabase") {
+        set({ state: "down", databaseAway: true });
+        throw new Error("The database is resting");
       }
       const wait = WAITS_MS[Math.min(attempt, WAITS_MS.length - 1)];
       if (Date.now() - started + wait > GIVE_UP_MS) break;
       await sleep(wait);
     }
-    set({ state: "down" });
+    set({ state: "down", databaseAway: false });
     throw new Error("Can't reach the server");
   } finally {
     clearTimeout(notice);

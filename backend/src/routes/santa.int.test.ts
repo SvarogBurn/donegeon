@@ -176,4 +176,20 @@ describe("secret santa", () => {
     // The organizer is in their own group too, by their username.
     expect((await organizer.call("GET", "/santa")).body).toMatchObject({ group: { id: group.id, code: group.code }, joined: [{ name: "Ana", own: true }] });
   });
+
+  it("a logged-in member puts their own page on their profile, once, and nobody takes it after", async () => {
+    const organizer = await person();
+    const member = await person();
+    const other = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy"]);
+    const bo = group.members[1];
+    const link = await person(false);
+    expect((await link.call("GET", `/santa-link/me/${bo.token}`)).body.me.onAccount).toBe(false);
+    expect((await member.call("POST", `/santa/claim/${bo.token}`)).status).toBe(204);
+    expect((await member.call("POST", `/santa/claim/${bo.token}`)).status).toBe(204);
+    expect((await link.call("GET", `/santa-link/me/${bo.token}`)).body.me.onAccount).toBe(true);
+    expect((await member.call("GET", "/santa")).body.joined).toMatchObject([{ name: "Bo", token: bo.token }]);
+    expect((await other.call("POST", `/santa/claim/${bo.token}`)).status).toBe(409);
+    expect((await other.call("POST", "/santa/claim/nobody")).status).toBe(404);
+  });
 });

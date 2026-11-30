@@ -21,6 +21,7 @@ import { forgetTutorialPlace } from "../components/Tutorial/Tutorial";
 import { useCalm, useDeleteAccount, useLogout, useMe, useTutorialRunning, useUpdateMe } from "../hooks/useAuth";
 import { useDropOnTab, useFolders } from "../hooks/folders";
 import { useLayout, useSaveLayout } from "../hooks/layout";
+import { useSantas } from "../hooks/santa";
 import { useOnline } from "../lib/offline/online";
 import { BIG_EVERY, BIG_KINDS, bigKindsIn, LEVEL_KINDS, type BigKind, type LevelKind } from "../lib/bigMoment";
 import { readStored } from "../lib/storage";
@@ -33,6 +34,7 @@ import { USER_BOX_COLORS } from "../lib/frameTones";
 import { GAME_BOXES, USER_BOXES, userView } from "../lib/folders";
 import { normalizeLayout, withCollapsed, withHidden } from "../lib/tileLayout";
 import type { DeadlineToday, TextFont, TickedTasks } from "../types";
+import { SantaProfileBox } from "./SantaMe";
 
 const TICKED_CHOICES: [TickedTasks, string][] = [
   ["bottom", "Go to the bottom"],
@@ -624,6 +626,7 @@ export function UserBox({ name }: { name: string }) {
   const { user } = useMe();
   if (!user) return null;
   if (name === "character") return <CharacterSheet />;
+  if (name === "santa") return <SantaProfileBox />;
   if (name === "learn") return <LearnBox />;
   if (name === "people") return <PeopleBox />;
   if (name === "news") return <NewsStand />;
@@ -650,6 +653,7 @@ export function UserPage() {
   const saveLayout = useSaveLayout("user");
   const { data: folders = [] } = useFolders();
   const drop = useDropOnTab();
+  const { data: santas } = useSantas();
   const [note, setNote] = useState<string | null>(null);
   // One column whatever the screen, so its arrangement is only an order: kept as the layout's one column, as the Calendar page's.
   // Dropped on the Tasks tab or a folder's, a box is shown there too (a copy), as the Calendar page's boxes are.
@@ -676,9 +680,9 @@ export function UserPage() {
   const isGameOff = (key: string) => calm && !tutorialRuns && GAME_BOXES.has(key);
 
   // Their names are the buttons' labels and the Hidden row's.
-  // The Inbox is the devs' only.
+  // The Inbox is the devs' only; Secret Santa only for someone in one by their username.
   const defaults = Object.entries(USER_BOXES)
-    .filter(([key]) => key !== "inbox" || user.isDev)
+    .filter(([key]) => (key !== "inbox" || user.isDev) && (key !== "santa" || !!santas?.joined.length))
     .map(([key, name]) => ({ key, name, node: <UserBox name={key} /> }));
   // The saved order first; a box it doesn't know yet (new to the page) keeps its default place after the one before it.
   const keys = defaults.map((box) => box.key);
