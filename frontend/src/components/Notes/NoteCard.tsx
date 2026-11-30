@@ -6,6 +6,7 @@ import { RichText } from "../RichText";
 import { NoteText } from "../TaskTree/NoteText";
 import { TileControlsContext } from "../Tiles/TileFrame";
 import { DeleteOrKeep } from "../DeleteOrKeep";
+import { stripPhotos } from "../../lib/noteText";
 
 /**
  * A note as a small card (the Notes page, two to a row on a phone; or a folder that shows it): its title in bold, and
@@ -21,7 +22,7 @@ export function NoteCard({ note, inBox = false }: { note: Note; inBox?: boolean 
   const [confirming, setConfirming] = useState(false);
   const text = note.text.trim();
   // What it is called (to be read out, and in the delete button's name): its title, or else its first line.
-  const name = note.title || text.split("\n")[0].trim();
+  const name = note.title || stripPhotos(text).split("\n")[0].trim();
   return (
     <div className="relative" data-text={inBox ? "box" : "notes"}>
       <Link to={`/notes/${note.id}`} className="note-paper note-card flex flex-col" data-note={note.id} aria-label={`Note ${name || "with nothing in it yet"}`}>

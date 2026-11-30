@@ -8,6 +8,7 @@ import { FOLDER_COLOR, folderIconStyle } from "../../lib/frameTones";
 import { pathTo, treeOrder } from "../../lib/noteFolders";
 import type { Note, NoteFolder } from "../../types";
 import { NoteEditor } from "../TaskTree/NoteEditor";
+import { PhotoIcon } from "../TaskTree/PhotoIcon";
 import { DeleteOrKeep } from "../DeleteOrKeep";
 
 const ALIGNS: { to: Align | null; name: string }[] = [
@@ -166,6 +167,7 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
   const aligner = useRef<(to: Align | null) => number>(null);
   const tableMaker = useRef<() => void>(null);
   const ruleMaker = useRef<() => void>(null);
+  const photoMaker = useRef<() => void>(null);
   // Where the caret is, for the alignment button of its line to show pressed.
   const [caret, setCaret] = useState(0);
   // What was last sent, and what is typed now (read when the screen goes, however it goes).
@@ -284,6 +286,17 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
               >
                 <RuleIcon />
               </button>
+              <button
+                type="button"
+                className="btn-quiet !px-2 text-stone-500"
+                aria-label="Insert photo"
+                title="Puts photos in under this line. Or paste or drop them into the note"
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => photoMaker.current?.()}
+              >
+                <PhotoIcon />
+              </button>
             </span>
           )}
           {confirming ? (
@@ -338,6 +351,8 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
             aligner={aligner}
             tableMaker={tableMaker}
             ruleMaker={ruleMaker}
+            photoMaker={photoMaker}
+            owner={`note:${note.id}`}
             onSelect={setCaret}
             hint="Tap to write. * or - starts a list"
             autoFocus={isFresh}

@@ -15,6 +15,7 @@ import type { TaskTreeNode } from "../../types";
 import { ValueChip } from "../Points/ValueChip";
 import { isTipTap } from "../TapTips";
 import { DeadlineBadge } from "./DeadlineBadge";
+import { JacksonChip } from "./JacksonChip";
 import { PressCopies } from "./PressCopies";
 import { ShortSyntaxEditor } from "./ShortSyntaxEditor";
 import { TaskMenu } from "./TaskMenu";
@@ -289,6 +290,7 @@ export function TaskNode({ node, depth, inWeek = false }: { node: TaskTreeNode; 
         </div>
 
         <span className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+          <JacksonChip task={node} />
           <LabelChips node={node} />
           {node.isPersistent && pressedToday > 0 && (
             <span className="text-xs text-stone-500 tabular-nums" data-pressed-today={pressedToday}>

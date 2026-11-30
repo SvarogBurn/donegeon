@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { UNDO_WINDOW_MS } from "../../../../shared/constants";
 import { useRestoreList } from "../../hooks/lists";
+import { closeRating } from "../../lib/ratePopup";
 import { onRefusedChange } from "../../lib/refusal";
 import { useRestoreTask, useToggleTask, useUndoPress } from "../../hooks/tasks";
 import type { TaskTreeNode } from "../../types";
@@ -64,6 +65,7 @@ export function useUndoStack(byId: Map<string, TaskTreeNode>) {
     if (last.kind === "list") {
       restoreList(last.id);
     } else if (last.kind === "press") {
+      closeRating(last.completionId);
       undoPress({ id: last.id, completionId: last.completionId });
     } else if (last.kind === "finished") {
       // Still ticked? Then untick it, which puts it back in its list.

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import { HttpError } from "../lib/httpError.js";
+import { armSender } from "../lib/jobs.js";
 import { prisma } from "../lib/prisma.js";
 import { vapidPublicKey } from "../lib/push.js";
 import { requireAuth, userId } from "../middleware/requireAuth.js";
@@ -11,12 +12,13 @@ export const notificationsRouter = Router();
 
 /**
  * A call from outside (cron-job.org) that wakes the server, asleep on the free plan, to send what is due. Not needed
- * while a health check keeps the server awake (the minute timer in index.ts sends then). No session: it carries the
+ * while a health check keeps the server awake (the timer in lib/jobs.ts sends then). No session: it carries the
  * secret in X-Tick-Secret instead. Without PUSH_TICK_SECRET there is no such call.
  */
 notificationsRouter.post("/tick", async (req, res) => {
   if (!tickAllowed(process.env.PUSH_TICK_SECRET, req.get("X-Tick-Secret"))) throw new HttpError(403, "Wrong secret");
   res.json({ sent: await sendDue() });
+  void armSender();
 });
 
 /** Whether the hourly call carries the secret; compared in constant time. No secret set: nothing is allowed. */
@@ -45,10 +47,11 @@ notificationsRouter.delete("/subscriptions", async (req, res) => {
   res.status(204).end();
 });
 
-// What the app planned, all of it, in place of what it planned before.
+// What the app planned, all of it, in place of what it planned before. The sender's timer is set again for it.
 notificationsRouter.put("/schedule", async (req, res) => {
   await replaceSchedule(userId(req), scheduleInput.parse(req.body).items);
   res.status(204).end();
+  void armSender();
 });
 
 // The settings' "Send a test".

@@ -8,6 +8,7 @@ import { RichText } from "../RichText";
 import { TileFrame } from "../Tiles/TileFrame";
 import { NoteEditor } from "./NoteEditor";
 import { NoteText } from "./NoteText";
+import { PhotoIcon } from "./PhotoIcon";
 import { DeleteOrKeep } from "../DeleteOrKeep";
 
 /**
@@ -28,6 +29,7 @@ export function NoteView({ node, startEditing = false }: { node: TaskTreeNode; s
     // Only the note from the server; what is being written is left alone.
   }, [node.notes]);
   const field = useRef<HTMLElement>(null);
+  const photoMaker = useRef<() => void>(null);
 
   function save() {
     const next = text.trim();
@@ -47,7 +49,7 @@ export function NoteView({ node, startEditing = false }: { node: TaskTreeNode; s
   return (
     <div className="space-y-2" data-note-view>
       {editing ? (
-        <NoteEditor ref={field} value={text} onChange={setText} onDone={save} autoFocus />
+        <NoteEditor ref={field} value={text} onChange={setText} onDone={save} photoMaker={photoMaker} owner={`task:${node.id}`} autoFocus />
       ) : text ? (
         <NoteText text={text} className="note-paper" />
       ) : (
@@ -64,6 +66,19 @@ export function NoteView({ node, startEditing = false }: { node: TaskTreeNode; s
         ) : (
           <button type="button" className="btn-quiet text-xs text-stone-500" data-note-delete onClick={() => setConfirming(true)}>
             Delete
+          </button>
+        )}
+        {editing && (
+          <button
+            type="button"
+            className="btn-quiet ml-auto !px-2 text-stone-500"
+            aria-label="Insert photo"
+            title="Puts photos in under this line. Or paste or drop them into the note"
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => photoMaker.current?.()}
+          >
+            <PhotoIcon />
           </button>
         )}
         {!confirming && (
@@ -100,7 +115,7 @@ export function NotePanel({ node, edit, onClose }: { node: TaskTreeNode; edit: b
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || (e.target as Element).closest?.("textarea, input, select, [contenteditable=true], [role=dialog]")) return;
+      if (e.key !== "Escape" || (e.target as Element).closest?.("textarea, input, select, [contenteditable=true], [role=dialog], .cm-note-photo")) return;
       onClose();
     };
     // A press anywhere else closes it, saving what was being written. Not a notes icon (or Note in a ⋯ menu): those

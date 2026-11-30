@@ -20,6 +20,11 @@ describe("a task's own page", () => {
     expect(hasTaskPage(node({ isPersistent: true, notes: "Why" }))).toBe(true);
   });
 
+  it("a persistent task that asks for a rating has one, for its presses; a one-off task that asks doesn't", () => {
+    expect(hasTaskPage(node({ isPersistent: true, asksRating: true }))).toBe(true);
+    expect(hasTaskPage(node({ asksRating: true }))).toBe(false);
+  });
+
   it("a big habit is no big task: deadline colours go by that one", () => {
     expect(isBigTask(node({ isPersistent: true, children: two }))).toBe(false);
   });

@@ -55,3 +55,5 @@ export const CHEER_LINES = ["Keep going!", "Well done!", "You've got this!", "Ni
 export type CheerLine = (typeof CHEER_LINES)[number];
 /** The longest a cheer's face can be, as a data URL: a push holds about 4 KB in all, the rest of a cheer about 300 bytes, and the largest face drawn 2.7 KB. */
 export const FACE_ICON_MAX = 3400;
+/** The longest the assistant's face (JacksonBot's chip on the tasks it changed) can be, as a PNG data URL: a small pixel picture. */
+export const HELPER_ICON_MAX = 60_000;

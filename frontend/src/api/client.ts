@@ -36,7 +36,25 @@ export function isUnreachable(error: unknown): boolean {
  * dropped connection or a timeout (504) it may have, and a new task sent twice is two tasks.
  */
 export async function api<T = void>(path: string, options: { method?: string; body?: unknown; when?: When } = {}): Promise<T> {
-  const method = options.method ?? (options.body === undefined ? "GET" : "POST");
+  const res = await send(path, options);
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
+  return data as T;
+}
+
+/** As api, with bytes sent as they are (`bytes`: a photo), and the answer as it came (a photo's bytes). */
+export async function apiBytes(path: string, options: { method?: string; bytes?: Blob; when?: When } = {}): Promise<Response> {
+  const res = await send(path, options);
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
+  }
+  return res;
+}
+
+async function send(path: string, options: { method?: string; body?: unknown; bytes?: Blob; when?: When }): Promise<Response> {
+  const method = options.method ?? (options.body === undefined && options.bytes === undefined ? "GET" : "POST");
   const reads = method === "GET";
   let res: Response;
   for (let attempt = 0; ; attempt++) {
@@ -54,8 +72,9 @@ export async function api<T = void>(path: string, options: { method?: string; bo
           [OPENS_SEALED_HEADER]: "1",
           ...(options.when && { "X-Client-Time": options.when.at }),
           ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(options.bytes && { "Content-Type": options.bytes.type || "application/octet-stream" }),
         },
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: options.bytes ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
         signal: reads ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
       });
     } catch {
@@ -70,9 +89,5 @@ export async function api<T = void>(path: string, options: { method?: string; bo
     throw new ApiError(res.status, reads ? UNREACHABLE : arrived ? DROPPED : NOT_SAVED);
   }
   markOk();
-
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
-  return data as T;
+  return res;
 }

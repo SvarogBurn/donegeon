@@ -3,7 +3,7 @@
  * "- " or "1. ", indented by two spaces a level), blank lines, and the lines of text between them. Each line's own
  * words take the title markup (lib/markup). In front of all that, "<> " centres a line and ">> " puts it to the right.
  * Lines that start and end with "|" make a table together, as one entry (see NoteTable). A line of five dashes or more
- * is a break line across the note.
+ * is a break line across the note. A photo is a line of its own (see NotePhoto).
  */
 export type NoteLine =
   | ({ kind: "text"; text: string } & Aligned)
@@ -14,7 +14,27 @@ export type NoteLine =
   | ({ kind: "item"; depth: number; number?: number; text: string } & Aligned)
   /** "-----" (or longer) on a line of its own. */
   | { kind: "rule" }
-  | ({ kind: "table" } & NoteTable);
+  | ({ kind: "table" } & NoteTable)
+  | ({ kind: "photo" } & NotePhoto);
+
+/**
+ * A photo, written as markdown's image with its looks in the title: `![caption](photo:<id> "right around 40% 2400x1800")`.
+ * `place`: left, centre or right; `wrap`: "around" (the text runs down beside it; never in the centre) or "apart" (on a
+ * line of its own, the text above and below); `width`: a share of the note's width, 10 to 100, never wider than the photo
+ * itself; `w` × `h`: the photo's own size in pixels, so its room is kept before it has loaded. The caption takes the title
+ * markup; "]" in it is written "\]".
+ */
+export interface NotePhoto {
+  id: string;
+  caption: string;
+  place: PhotoPlace;
+  wrap: PhotoWrap;
+  width: number;
+  w: number;
+  h: number;
+}
+export type PhotoPlace = "left" | "center" | "right";
+export type PhotoWrap = "around" | "apart";
 
 /**
  * A table, written as markdown's: a row a line, "| a | b |", "\|" a "|" inside a cell. A "| --- | --- |" line under
@@ -63,7 +83,8 @@ export function alignLines(text: string, start: number, end: number, to: Align |
     const old = alignMark(line);
     // A selection that ends at the very start of a line leaves that line out.
     // A table's row stays as it is: a mark in front of it would make it text. So does a break line, across the note anyway.
-    const touched = lineStart <= end && lineEnd >= start && !(start < end && end === lineStart) && !isTableRow(line) && !isRule(line);
+    // A photo has its own place (see NotePhoto).
+    const touched = lineStart <= end && lineEnd >= start && !(start < end && end === lineStart) && !isTableRow(line) && !isRule(line) && !isPhotoLine(line);
     const next = touched && line.slice(old.length).trim() ? mark + line.slice(old.length) : line;
     const place = (pos: number) =>
       next === line ? pos + moved : lineStart + moved + mark.length + Math.max(0, pos - lineStart - old.length);
@@ -96,6 +117,11 @@ export function parseNote(text: string): NoteLine[] {
       i = end - 1;
       continue;
     }
+    const photo = readPhoto(lines[i]);
+    if (photo) {
+      out.push({ kind: "photo", ...photo });
+      continue;
+    }
     const mark = alignMark(lines[i]);
     const parsed = parseLine(lines[i].slice(mark.length));
     out.push(mark && parsed.kind !== "blank" && parsed.kind !== "rule" ? { ...parsed, align: alignOfMark(mark) } : parsed);
@@ -103,7 +129,7 @@ export function parseNote(text: string): NoteLine[] {
   return out;
 }
 
-function parseLine(line: string): Exclude<NoteLine, { kind: "table" }> {
+function parseLine(line: string): Exclude<NoteLine, { kind: "table" } | { kind: "photo" }> {
   if (!line.trim()) return { kind: "blank" };
   if (isRule(line)) return { kind: "rule" };
   const heading = line.match(HEADING);
@@ -324,4 +350,66 @@ export function placeTable(text: string, from: number, to: number, before: numbe
   const below = at < rest.length && isTableRow(rest[at]) ? [""] : [];
   const out = [...rest.slice(0, at), ...above, ...lines.slice(first, last + 1), ...below, ...rest.slice(at)];
   return { text: out.join("\n"), from: startOf(out, at + above.length) };
+}
+
+const PHOTO = /^\s*!\[((?:[^\]\\]|\\.)*)\]\(photo:([0-9a-f-]{36}) "([^"]*)"\)\s*$/i;
+const PLACES: PhotoPlace[] = ["left", "center", "right"];
+/** How wide a photo can be made, as a share of the note's width. */
+export const PHOTO_WIDTHS = { min: 10, max: 100 };
+
+/** Whether a line is a photo's (see NotePhoto). */
+export const isPhotoLine = (line: string) => PHOTO.test(line);
+
+/** The photo a line is, if it is one; looks it doesn't say (or says wrong) are the ones a new photo gets. */
+export function readPhoto(line: string): NotePhoto | null {
+  const found = line.match(PHOTO);
+  if (!found) return null;
+  const words = found[3].trim().split(/\s+/);
+  const place = PLACES.find((p) => words.includes(p)) ?? "center";
+  const width = Number(words.find((word) => /^\d{1,3}%$/.test(word))?.slice(0, -1) ?? PHOTO_WIDTHS.max);
+  const size = words.find((word) => /^\d+x\d+$/.test(word))?.split("x").map(Number) ?? [0, 0];
+  return {
+    id: found[2].toLowerCase(),
+    caption: found[1].replace(/\\(.)/g, "$1"),
+    place,
+    // Never around in the centre: the text can't run down both sides.
+    wrap: place !== "center" && words.includes("around") ? "around" : "apart",
+    width: Math.min(PHOTO_WIDTHS.max, Math.max(PHOTO_WIDTHS.min, width || PHOTO_WIDTHS.max)),
+    w: size[0],
+    h: size[1],
+  };
+}
+
+/** A photo written out as its line. */
+export function writePhoto({ id, caption, place, wrap, width, w, h }: NotePhoto): string {
+  const words = cleanCell(caption).replace(/[\\\]]/g, "\\$&");
+  const around = place !== "center" && wrap === "around" ? "around" : "apart";
+  return `![${words}](photo:${id} "${place} ${around} ${Math.round(Math.min(PHOTO_WIDTHS.max, Math.max(PHOTO_WIDTHS.min, width)))}% ${w}x${h}")`;
+}
+
+/** A new photo's line: in the centre, the text above and below, as wide as the note (or the photo, if it is smaller). */
+export const newPhoto = (id: string, w: number, h: number): NotePhoto => ({ id, caption: "", place: "center", wrap: "apart", width: PHOTO_WIDTHS.max, w, h });
+
+/** The photos a note names, each once, in the order they stand. */
+export function photoIdsIn(text: string): string[] {
+  const ids = text.split("\n").map((line) => readPhoto(line)?.id).filter((id): id is string => Boolean(id));
+  return [...new Set(ids)];
+}
+
+/** A note with each photo's line as its caption (or nothing): for search, and for what is sent to the AI. */
+export const stripPhotos = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => readPhoto(line)?.caption ?? line)
+    .join("\n");
+
+/** The line at `from` (a photo's) moved to stand before line `before` (the note's line count: at the end): the note, and where the line starts now. */
+export function placeLine(text: string, from: number, before: number): { text: string; from: number } {
+  const lines = text.split("\n");
+  const at = lineOf(text, from);
+  if (before === at || before === at + 1) return { text, from };
+  const [moved] = lines.splice(at, 1);
+  const to = before > at ? before - 1 : before;
+  lines.splice(to, 0, moved);
+  return { text: lines.join("\n"), from: startOf(lines, to) };
 }

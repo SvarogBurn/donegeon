@@ -36,7 +36,7 @@ export function TickOrPress({
       <button
         type="button"
         className={`repeat-button ${className}`}
-        onClick={() => tree.pressTask(node)}
+        onClick={(e) => tree.pressTask(node, e.currentTarget)}
         disabled={tree.isBusy(node.id)}
         aria-label={`Done "${name}" once more`}
         title={title}

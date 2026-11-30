@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { TaskPlacement } from "../../api/tasks";
-import { useMe, useSortByDeadline, useSoundOff, useTickedTasks } from "../../hooks/useAuth";
+import { useMe, useRatingsOn, useSortByDeadline, useSoundOff, useTickedTasks } from "../../hooks/useAuth";
 import { usePoints } from "../../hooks/points";
 import { useDeleteList } from "../../hooks/lists";
 import { useDeleteTask, usePressTask, useToggleTask, useUndoPress } from "../../hooks/tasks";
 import { NO_FILTER, type LabelFilter } from "../../lib/labels";
 import { newId } from "../../lib/offline/changes";
 import { pointsNote } from "../../lib/pointsNote";
+import { askRating, closeRating } from "../../lib/ratePopup";
 import { note } from "../../lib/refusal";
 import { isInRound } from "../../lib/recent";
 import { playSound } from "../../lib/sounds";
@@ -79,8 +80,8 @@ interface TreeContextValue {
   hasPage: (node: TaskTreeNode) => boolean;
   /** This task was just ticked or pressed: its checkbox or button waits a moment, so a double click counts once. */
   isBusy: (id: string) => boolean;
-  /** One press of a persistent task's "done it" button; undoable. */
-  pressTask: (node: TaskTreeNode) => void;
+  /** One press of a persistent task's "done it" button; undoable. A task that asks for a rating opens its 1–10 next to `anchor`. */
+  pressTask: (node: TaskTreeNode, anchor?: Element) => void;
   /** Takes one press back: unticking a persistent task that shows as done. */
   takeBackPress: (node: TaskTreeNode, completionId: string) => void;
   /** What Ctrl+Z / the undo bar can still take back, oldest first. */
@@ -152,6 +153,7 @@ export function TreeProvider({ tasks, newTaskLabels = NO_FILTER, rootId = null, 
   const { undoable, offer, forgetPress, undo, error: undoError } = useUndoStack(byId);
   const { once, isBusy } = useBusyGuard();
   const soundOff = useSoundOff();
+  const ratingsOn = useRatingsOn();
   // What the balance and the cap make of a tick: said beside the click when it books less than it is worth.
   const { user } = useMe();
   const balance = usePoints().data?.balance;
@@ -199,7 +201,7 @@ export function TreeProvider({ tasks, newTaskLabels = NO_FILTER, rootId = null, 
   );
 
   const pressTask = useCallback(
-    (node: TaskTreeNode) => {
+    (node: TaskTreeNode, anchor?: Element) => {
       // The press gets its id here, so its undo can be offered (and sent) before the server has it.
       once(node.id, () => {
         if (!soundOff) playSound("press");
@@ -207,14 +209,17 @@ export function TreeProvider({ tasks, newTaskLabels = NO_FILTER, rootId = null, 
         press({ id: node.id, completionId });
         noteFor(node);
         offer({ kind: "press", id: node.id, title: node.title, completionId });
+        // Asked after the press, which is made already: closing the popup leaves it unrated.
+        if (node.asksRating && ratingsOn) askRating({ taskId: node.id, completionId, title: node.title, rating: null }, anchor);
       });
     },
-    [press, once, offer, soundOff, noteFor],
+    [press, once, offer, soundOff, noteFor, ratingsOn],
   );
 
   const takeBackPress = useCallback(
     (node: TaskTreeNode, completionId: string) => {
       forgetPress(completionId);
+      closeRating(completionId);
       undoPress({ id: node.id, completionId });
     },
     [forgetPress, undoPress],

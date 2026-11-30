@@ -11,6 +11,7 @@ import { readStored, writeStored } from "../lib/storage";
 import { normalizeDeadlineTable, type DeadlineTable } from "../lib/deadlineTable";
 import { normalizeNotifications, type NotifySettings, type Reminder } from "../lib/notifySettings";
 import { forgetDeviceKey } from "../lib/notesKey";
+import { forgetPhotos } from "../lib/photos";
 import { unsubscribe } from "../lib/pushDevice";
 
 export const ME = ["me"];
@@ -170,6 +171,11 @@ export function useBoxColorEdit(): boolean {
   return useMe().user?.boxColorEdit ?? false;
 }
 
+/** Whether a persistent task's ⋯ menu offers asking for a rating 1–10 on each press; off unless switched on on the user's page. */
+export function useRatingsOn(): boolean {
+  return useMe().user?.ratingsOn ?? false;
+}
+
 /** Picks a built-in box's colour (see useBoxColor); null = back to the box's own. */
 export function useSetBoxColor() {
   const colors = useMe().user?.boxColors;
@@ -213,6 +219,7 @@ export function useLogin(mode: "login" | "signup") {
       } else {
         queryClient.clear();
         forgetDeviceKey();
+        void forgetPhotos();
       }
       keepFor(user.id);
       queryClient.setQueryData(ME, user);
@@ -228,6 +235,7 @@ function forgetAccount(queryClient: QueryClient) {
   queryClient.getMutationCache().clear();
   keepFor(null);
   forgetDeviceKey();
+  void forgetPhotos();
 }
 
 export function useLogout() {

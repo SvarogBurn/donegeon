@@ -128,6 +128,12 @@ export async function sendDue(now = new Date()): Promise<number> {
   return pushed;
 }
 
+/** When the next planned notification is due, of every user's (one already late included); null when none is planned. */
+export async function nextSendAt(): Promise<Date | null> {
+  const next = await prisma.scheduledNotification.findFirst({ where: { sentAt: null }, orderBy: { sendAt: "asc" }, select: { sendAt: true } });
+  return next?.sendAt ?? null;
+}
+
 /**
  * A task done from its notification: the app isn't open to plan again, so what that answers is called off here.
  * Ticked (no `nextDue`): all its reminders. Pressed: those coming on days it is due, for the days before its

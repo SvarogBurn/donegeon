@@ -43,3 +43,13 @@ services:
         sync: false
       - key: AI_MODEL
         sync: false
+      # Photos in notes: a Cloudflare R2 bucket and an Object Read & Write token for it, pasted in by hand. Without
+      # them photos go on the service's own disk, which every deploy and sleep wipes.
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false

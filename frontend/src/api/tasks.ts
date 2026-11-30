@@ -1,7 +1,8 @@
-import type { CombinedCountdown, Countdown, DonePage, Health, PointsSummary, PressureSummary, RepeatUnit, SearchResult, StatRow, Task, TaskTreeNode } from "../types";
+import type { CombinedCountdown, Countdown, DonePage, Health, PointsSummary, PressDetail, PressEdit, PressureSummary, RepeatUnit, SearchResult, StatRow, Task, TaskTreeNode } from "../types";
 import type { DashboardLayout } from "../lib/tileLayout";
 import type { When } from "../lib/clock";
 import { api } from "./client";
+import { photoIdsIn } from "../lib/noteText";
 
 /** A place in the tree: under a parent task, or at the top level of a list. */
 export interface TaskPlacement {
@@ -26,6 +27,8 @@ export interface TaskChanges {
   /** Main tasks only. */
   pointsToSubtasks?: boolean;
   hideInStats?: boolean;
+  /** Each press asks for a rating 1–10. */
+  asksRating?: boolean;
   /** In or out of Today; a day = in it on that day. */
   today?: boolean | string;
   week?: boolean;
@@ -40,6 +43,8 @@ export interface TaskChanges {
 
 /** The open main tasks and whatever was ticked since yesterday, each with its whole tree. */
 export const listTaskTrees = () => api<{ tasks: TaskTreeNode[] }>("/tasks").then((r) => r.tasks);
+/** The user saw what their assistant (JacksonBot) did to a task: its mark comes off. */
+export const clearJacksonMark = (id: string) => api(`/tasks/${encodeURIComponent(id)}/jackson`, { method: "DELETE" });
 /** The Done page's days before `before`; null = from the newest. */
 export const listDone = (before: string | null) => api<DonePage>(before ? `/tasks/done?before=${before}` : "/tasks/done");
 /** The trees holding what was ticked or pressed on `day`. */
@@ -82,8 +87,9 @@ export interface NewTask {
 }
 /** `id`: made on the device, so a task written offline has it at once (and a second send makes no second task). */
 export const createTask = (body: NewTask & { id?: string }, when?: When) => api<{ task: Task }>("/tasks", { body, when }).then((r) => r.task);
+/** A changed note says which photos it holds now, so the server keeps those and lets the others go (see lib/photos). */
 export const updateTask = (id: string, body: TaskChanges, when?: When) =>
-  api<{ task: Task }>(`/tasks/${id}`, { method: "PATCH", body, when }).then((r) => r.task);
+  api<{ task: Task }>(`/tasks/${id}`, { method: "PATCH", body: body.notes === undefined ? body : { ...body, photoIds: photoIdsIn(body.notes ?? "") }, when }).then((r) => r.task);
 /** Ticks (`done`) or unticks a task. Saying what it should be, not "flip it", so a request sent twice changes nothing. */
 export const toggleTask = (id: string, done: boolean, when?: When) =>
   api<{ task: Task; doneToday: number | null }>(`/tasks/${id}/toggle`, { method: "PATCH", body: { done }, when }).then((r) => ({ ...r.task, doneToday: r.doneToday }));
@@ -111,7 +117,11 @@ export const placeInWeek = (id: string, day: string, after: string | null | unde
 export const deleteTask = (id: string, when?: When) => api(`/tasks/${id}`, { method: "DELETE", when });
 export const restoreTask = (id: string, when?: When) => api(`/tasks/${id}/restore`, { method: "POST", when });
 
-export const getPressDays = (id: string) => api<{ days: string[] }>(`/tasks/${id}/completions`).then((r) => r.days);
+/** Every press of a persistent task, oldest first: `days` one each press, and `presses` with their ratings and times. */
+export const getPresses = (id: string) => api<{ days: string[]; presses: PressDetail[] }>(`/tasks/${id}/completions`);
+/** A press's rating or start / end times set, or cleared with null. */
+export const editPress = (id: string, completionId: string, changes: PressEdit, when?: When) =>
+  api(`/tasks/${id}/completions/${completionId}`, { method: "PATCH", body: changes, when });
 export const getCountdown = (id: string) => api<{ countdown: Countdown }>(`/tasks/${id}/countdown`).then((r) => r.countdown);
 export const getPressure = () => api<{ pressure: PressureSummary }>("/dashboard").then((r) => r.pressure);
 /** `soft` false leaves soft deadlines out. */

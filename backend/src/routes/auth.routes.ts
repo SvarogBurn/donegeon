@@ -2,10 +2,11 @@ import { Prisma, type User } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router, type Request } from "express";
 import { z } from "zod";
-import { SEALED_PREFIX } from "../../../shared/constants.js";
+import { HELPER_ICON_MAX, SEALED_PREFIX } from "../../../shared/constants.js";
 import { restRanges, settleRest } from "../../../shared/health.js";
 import { isDev } from "../lib/devs.js";
 import { HttpError } from "../lib/httpError.js";
+import { removeAccountPhotos } from "../lib/photos.js";
 import { LoginLimit } from "../lib/loginLimit.js";
 import { prisma } from "../lib/prisma.js";
 import { SESSION_COOKIE } from "../lib/sessions.js";
@@ -51,10 +52,13 @@ const publicUser = (user: User) => ({
   taskBar: user.taskBar,
   boxColors: user.boxColors,
   boxColorEdit: user.boxColorEdit,
+  ratingsOn: user.ratingsOn,
   deadlineTable: user.deadlineTable,
   notifications: user.notifications,
   notesKey: user.notesKey,
   isDev: isDev(user.username),
+  // Whether the assistant's face is there, and when it changed (the picture itself comes from /me/helper-icon).
+  helperIconAt: user.helperIconAt,
 });
 
 export const authRouter = Router();
@@ -120,9 +124,10 @@ async function cardChange(id: string, change: CardSettings): Promise<Prisma.User
   return { shares, card: card === null ? Prisma.DbNull : (card as Prisma.InputJsonObject) };
 }
 
-/** How many of the user's notes have a title or text sealed with their notes key. */
-const sealedNotes = (id: string) =>
-  prisma.note.count({ where: { userId: id, deletedAt: null, OR: [{ title: { startsWith: SEALED_PREFIX } }, { text: { startsWith: SEALED_PREFIX } }] } });
+/** How many of the user's notes have a title or text sealed with their notes key, and how many of their photos are. */
+const sealedNotes = async (id: string) =>
+  (await prisma.note.count({ where: { userId: id, deletedAt: null, OR: [{ title: { startsWith: SEALED_PREFIX } }, { text: { startsWith: SEALED_PREFIX } }] } })) +
+  (await prisma.photo.count({ where: { userId: id, sealed: true } }));
 
 /**
  * The notes key set, changed or taken away. Another key (or none) only while no note is sealed with the one there: those
@@ -159,6 +164,29 @@ authRouter.patch("/me", requireAuth, async (req, res) => {
   res.json({ user: publicUser(await prisma.user.update({ where: { id: userId(req) }, data })) });
 });
 
+/** The assistant's face for its chip: a PNG, as a data URL. */
+const helperIconInput = z.object({ icon: z.string().max(HELPER_ICON_MAX).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, "A PNG is needed") });
+
+// The face the user's assistant (JacksonBot) shows on the tasks it changes, sent by its app. Only this account sees it.
+authRouter.put("/me/helper-icon", requireAuth, async (req, res) => {
+  const { icon } = helperIconInput.parse(req.body);
+  await prisma.user.update({ where: { id: userId(req) }, data: { helperIcon: icon, helperIconAt: new Date() } });
+  res.status(204).end();
+});
+
+authRouter.delete("/me/helper-icon", requireAuth, async (req, res) => {
+  await prisma.user.update({ where: { id: userId(req) }, data: { helperIcon: null, helperIconAt: null } });
+  res.status(204).end();
+});
+
+// The face as a picture, for the chip's <img>; the address changes with helperIconAt, so it can be kept a day.
+authRouter.get("/me/helper-icon", requireAuth, async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: userId(req) }, select: { helperIcon: true } });
+  if (!user?.helperIcon) throw new HttpError(404, "No face sent yet");
+  res.set("Content-Type", "image/png").set("Cache-Control", "private, max-age=86400");
+  res.send(Buffer.from(user.helperIcon.slice(user.helperIcon.indexOf(",") + 1), "base64"));
+});
+
 // Deletes the account and everything in it, for good. `confirm` is what the user typed to say they mean it.
 authRouter.delete("/me", requireAuth, async (req, res, next) => {
   const { confirm } = z.object({ confirm: z.string() }).parse(req.body);
@@ -168,6 +196,8 @@ authRouter.delete("/me", requireAuth, async (req, res, next) => {
   if (confirm.trim().toLowerCase() !== `donegeon/${user.username}`) {
     throw new HttpError(400, `Type donegeon/${user.username} to delete your account`);
   }
+  // The photos' bytes are kept outside the database: taken out first (their rows go with the account).
+  await removeAccountPhotos(id);
   await prisma.$transaction([
     // Everything the account owns goes with it (onDelete: Cascade).
     prisma.user.delete({ where: { id } }),

@@ -1,0 +1,60 @@
+# A copy of the production database (Neon) every night, kept in a Cloudflare R2 bucket of its own. Not a workflow
+# artifact: on a public repo anyone logged in to GitHub may download those.
+#
+# Set up once:
+#   Cloudflare: a bucket `donegeon-backups` (not the photos' one), a lifecycle rule on it deleting objects after 30 days,
+#   and an R2 API token with Object Read & Write on that bucket only.
+#   GitHub, Settings › Secrets and variables › Actions:
+#     BACKUP_DATABASE_URL          Neon's direct connection string (the host without -pooler: pg_dump wants a session)
+#     R2_ACCOUNT_ID                the Cloudflare account id
+#     R2_BACKUP_ACCESS_KEY_ID      that token's access key id
+#     R2_BACKUP_SECRET_ACCESS_KEY  and its secret
+#
+# Each run wakes Neon for about a minute. A failed run (Neon out of its month's compute, a wrong secret) mails the repo's
+# owner. GitHub turns scheduled workflows off after 60 days without a commit, with a mail first.
+#
+# Restore into a new database, never over one in use:
+#   createdb donegeon_restore && pg_restore --no-owner --no-privileges -d donegeon_restore donegeon-YYYY-MM-DD.dump
+# (pg_restore must be version 18 or later, the version that wrote the dump.)
+name: Database backup
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # pg_dump must be at least as new as Neon's Postgres; 18 reads every version Neon offers.
+      - name: Install pg_dump
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
+
+      - name: Dump
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          file="donegeon-$(date -u +%F).dump"
+          /usr/lib/postgresql/18/bin/pg_dump --format=custom --no-owner --no-privileges --dbname="$DATABASE_URL" --file="$file"
+          /usr/lib/postgresql/18/bin/pg_restore --list "$file" > /dev/null
+          ls -l "$file"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # Newer AWS CLIs add checksums R2 may refuse; only when required, as Cloudflare advises.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: aws s3 cp "$FILE" "s3://donegeon-backups/$FILE" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"

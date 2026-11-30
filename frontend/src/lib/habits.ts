@@ -60,20 +60,35 @@ export interface HabitRow {
   task: StatTask;
   /** Its presses, as days. */
   days: string[];
+  /** The highest rating of each day it was rated on (a task that asks for one, see Task.asksRating). */
+  ratings: Map<string, number>;
   /** The share of its rounds done since it was made; null = none to go by (see habitRate). */
   share: number | null;
+}
+
+/** Each rated day's highest rating, by task: how bad its worst was. */
+export function dayRatings(completions: Completion[]) {
+  const ratings = new Map<string, Map<string, number>>();
+  for (const { day, task, isPress, rating } of completions) {
+    if (!isPress || !rating) continue;
+    if (!ratings.has(task.id)) ratings.set(task.id, new Map());
+    const byDay = ratings.get(task.id)!;
+    byDay.set(day, Math.max(rating, byDay.get(day) ?? 0));
+  }
+  return ratings;
 }
 
 /** The habits among `tasks`, those switched off for the Stats page too, the best kept first; those with nothing to score go last, the most pressed first. */
 export function habitRows(tasks: StatTask[], completions: Completion[], today: string): HabitRow[] {
   const days = pressDays(completions);
+  const ratings = dayRatings(completions);
   const rows = tasks
     .filter((task) => task.habit)
     .map((task): HabitRow => {
       const pressed = days.get(task.id) ?? [];
       // Further back than the day it was made, so all of its days count.
       const rate = habitRate(task, pressed, today, ageOf(task, today) + 2);
-      return { task, days: pressed, share: rate && rate.done / rate.expected };
+      return { task, days: pressed, ratings: ratings.get(task.id) ?? new Map(), share: rate && rate.done / rate.expected };
     });
   return rows.sort((a, b) => (b.share ?? -1) - (a.share ?? -1) || b.days.length - a.days.length);
 }

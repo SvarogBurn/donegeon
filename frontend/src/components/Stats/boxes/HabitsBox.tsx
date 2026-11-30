@@ -4,7 +4,7 @@ import { habitRows, type HabitRow } from "../../../lib/habits";
 import { plainFirstLine } from "../../../lib/markup";
 import { calendarWeeks } from "../../../lib/stats";
 import { PixelCheckbox } from "../../PixelCheckbox";
-import { CalendarDots, Empty, Note } from "../charts";
+import { CalendarDots, Empty, Note, RatingLegend } from "../charts";
 import { count, percent, StatFrame, type StatBox } from "./common";
 
 // A year of weeks in each habit's dots, as many of them as fit.
@@ -61,6 +61,8 @@ export const HabitsBox: StatBox = ({ stats: { view } }) => {
             const name = plainFirstLine(habit.task.title);
             const byDay = new Map<string, number>();
             for (const day of habit.days) byDay.set(day, (byDay.get(day) ?? 0) + 1);
+            // A task that asks for a rating (or was rated before) shows how bad each day was, not how many presses.
+            const rated = Boolean(habit.task.habit?.rated) || habit.ratings.size > 0;
             return (
               <li key={habit.task.id} className="space-y-1" data-habit={name} data-habit-share={habit.share ?? ""}>
                 <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
@@ -72,7 +74,13 @@ export const HabitsBox: StatBox = ({ stats: { view } }) => {
                 <span className="block h-3" style={{ backgroundColor: "var(--chart-track)" }}>
                   <span className="block h-full" style={{ width: `${(habit.share ?? 0) * 100}%`, backgroundColor: "var(--chart)" }} />
                 </span>
-                <CalendarDots weeks={calendarWeeks(byDay, today, CALENDAR_WEEKS)} bare label={`${name}, done per day over the last year`} />
+                <CalendarDots
+                  weeks={calendarWeeks(byDay, today, CALENDAR_WEEKS)}
+                  bare
+                  label={rated ? `${name}, each day's highest rating over the last year` : `${name}, done per day over the last year`}
+                  ratings={rated ? habit.ratings : undefined}
+                />
+                {rated && <RatingLegend />}
               </li>
             );
           })}
@@ -82,7 +90,8 @@ export const HabitsBox: StatBox = ({ stats: { view } }) => {
         <Note>
           Persistent tasks, one by one. The share is the presses against what the task's schedule asks for, over all the days since it was made;
           today only counts once it is done. Without a schedule there is nothing to measure against, so it says how many presses there have
-          been. The dots are a year of days, whatever dates the filter has.
+          been. The dots are a year of days, whatever dates the filter has; on a task that asks for a rating, each day's colour is its
+          highest rating.
         </Note>
       )}
     </StatFrame>

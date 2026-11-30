@@ -55,6 +55,8 @@ export interface User {
   boxColors: Record<string, string> | null;
   /** Whether the built-in boxes show their colour button; off (the default), they keep the colours picked. */
   boxColorEdit: boolean;
+  /** Whether a persistent task's ⋯ menu offers asking for a rating 1–10 on each press (Task.asksRating). Missing in an account kept on the device from before. */
+  ratingsOn?: boolean;
   /** The dashboard's deadlines box as saved; null = the defaults. Read it with normalizeDeadlineTable (lib/deadlineTable.ts). Missing in an account kept on the device from before. */
   deadlineTable?: unknown;
   /** Which notifications the account gets, and when, as saved; null = the defaults. Read it with normalizeNotifications (lib/notifySettings.ts). Missing in an account kept on the device from before. */
@@ -63,6 +65,8 @@ export interface User {
   notesKey?: SealedKey | null;
   /** One of the developers' accounts: its page has the inbox of the suggestion box. */
   isDev: boolean;
+  /** When the user's assistant (JacksonBot) last sent its face for its chip; null = none sent, a plain mark. Missing in an account kept on the device from before. */
+  helperIconAt?: string | null;
 }
 
 /** The character's health (shared/health.ts) as GET /tasks/hp works it out, with the last few hits, newest first. */
@@ -193,6 +197,8 @@ export interface Task {
   pointsToSubtasks: boolean;
   /** A habit left out of the Stats page's Habits box and the Consistency stat. */
   hideInStats: boolean;
+  /** A persistent task whose presses each ask for a rating 1–10 (TaskPress.rating). Missing in trees kept on the device from before. */
+  asksRating?: boolean;
   /** The day it was marked for Today; null = not in Today. */
   todaySince: string | null;
   /** The day of the Week box it is planned for; null = not in it. */
@@ -217,6 +223,9 @@ export interface Task {
   position: number;
   /** The moment it was written down. */
   createdAt: string;
+  /** When the user's assistant (JacksonBot) last added or changed it, and what it did in its own words; null = it didn't, or the user tapped the mark away. */
+  jacksonAt?: string | null;
+  jacksonNote?: string | null;
 }
 
 /** One press of a persistent task's "done it" button. */
@@ -224,7 +233,19 @@ export interface TaskPress {
   id: string;
   day: string;
   createdAt: string;
+  /** 1–10 on a task that asks for it; null or missing = not rated. */
+  rating?: number | null;
 }
+
+/** A press as its task's page reads it: with its rating and when it started and ended ("HH:MM", null = not given). */
+export interface PressDetail extends TaskPress {
+  rating: number | null;
+  startTime: string | null;
+  endTime: string | null;
+}
+
+/** What can be changed on a press after it. */
+export type PressEdit = Partial<Pick<PressDetail, "rating" | "startTime" | "endTime">>;
 
 export interface PointsSummary {
   balance: number;
@@ -293,6 +314,7 @@ export type StatRow = Pick<
   | "repeatEvery"
   | "repeatUnit"
   | "hideInStats"
+  | "asksRating"
   | "createdAt"
   | "goalIds"
   | "tagIds"
@@ -303,6 +325,8 @@ export type StatRow = Pick<
   pressDays: string[];
   /** The moment of each of those presses, in the same order. */
   pressTimes: string[];
+  /** The rating 1–10 of each of those presses (null = none), on a task that asks for one; missing from before. */
+  pressRatings?: (number | null)[];
   /** The ticks of rounds gone by, taken off a persistent task's subtask by the next round: still done. */
   roundTicks?: { day: string; at: string }[];
 };

@@ -22,7 +22,7 @@ const treeInclude = (presses: Prisma.TaskCompletionWhereInput) =>
   ({
     goals: { select: { id: true } },
     tags: { select: { id: true } },
-    completions: { where: presses, select: { id: true, day: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+    completions: { where: presses, select: { id: true, day: true, createdAt: true, rating: true }, orderBy: { createdAt: "asc" } },
   }) satisfies Prisma.TaskInclude;
 
 type TreeRow = Prisma.TaskGetPayload<{ include: ReturnType<typeof treeInclude> }>;
@@ -160,10 +160,11 @@ export async function statRows(owner: string) {
       repeatEvery: true,
       repeatUnit: true,
       hideInStats: true,
+      asksRating: true,
       createdAt: true,
       goals: { select: { id: true } },
       tags: { select: { id: true } },
-      completions: { select: { day: true, createdAt: true } },
+      completions: { select: { day: true, createdAt: true, rating: true } },
       roundTicks: { select: { day: true, at: true } },
     },
   });
@@ -173,6 +174,7 @@ export async function statRows(owner: string) {
     tagIds: tags.map((t) => t.id),
     pressDays: completions.map((press) => press.day),
     pressTimes: completions.map((press) => press.createdAt),
+    pressRatings: completions.map((press) => press.rating),
   }));
 }
 

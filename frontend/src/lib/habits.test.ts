@@ -121,8 +121,16 @@ describe("collectStats", () => {
   it("marks a task persistent itself as a habit, not what is under it", () => {
     const rows = [row({ id: "run", listId: "work", isPersistent: true, repeatEvery: 2, repeatUnit: "week" }), row({ id: "shoes", parentId: "run" })];
     const { tasks } = collectStats(rows, lists);
-    expect(tasks.find((task) => task.id === "run")?.habit).toEqual({ every: 2, unit: "week", hidden: false });
+    expect(tasks.find((task) => task.id === "run")?.habit).toEqual({ every: 2, unit: "week", hidden: false, rated: false });
     expect(tasks.find((task) => task.id === "shoes")).toMatchObject({ isPersistent: true, habit: null });
+  });
+  it("colours a rated habit's day by its worst press: the highest rating that day, unrated presses left out", () => {
+    const rows = [row({ id: "pain", listId: "work", isPersistent: true, asksRating: true, pressDays: ["2026-10-18", "2026-10-18", "2026-10-19", "2026-10-20"], pressTimes: ["", "", "", ""], pressRatings: [3, 8, null, 2] })];
+    const { tasks, completions } = collectStats(rows, lists);
+    expect(tasks[0].habit?.rated).toBe(true);
+    const [habitRow] = habitRows(tasks, completions, TODAY);
+    expect([...habitRow.ratings]).toEqual([["2026-10-18", 8], ["2026-10-20", 2]]);
+    expect(habitRow.days).toHaveLength(4);
   });
   it("says when a habit is switched off for the Stats page", () => {
     const { tasks } = collectStats([row({ id: "run", listId: "work", isPersistent: true, hideInStats: true })], lists);

@@ -17,6 +17,7 @@ import { ValueChip } from "../Points/ValueChip";
 import { isTipTap } from "../TapTips";
 import { RichText } from "../RichText";
 import { DeadlineBadge } from "../TaskTree/DeadlineBadge";
+import { JacksonChip } from "../TaskTree/JacksonChip";
 import { zoneOn } from "../TaskTree/dragState";
 import { PressCopies } from "../TaskTree/PressCopies";
 import { ShortSyntaxEditor } from "../TaskTree/ShortSyntaxEditor";
@@ -183,6 +184,7 @@ export function PickedRow({ node, path, today, box, dueSince, auto, onNotToday, 
           </div>
         )}
         <span className="ml-auto flex items-center gap-1.5">
+          <JacksonChip task={node} />
           {isPersistent && pressedToday > 0 && !isAhead && <span className="text-xs text-stone-500 tabular-nums">×{pressedToday} today</span>}
           {rounds > 1 && (
             <span

@@ -1,5 +1,6 @@
 import { parseNote, type Align, type NoteTable } from "../../lib/noteText";
 import { RichText } from "../RichText";
+import { NotePhotoView } from "./NotePhotoView";
 
 const HEADING_TAG = { 1: "h3", 2: "h4", 3: "h5" } as const;
 /** A line put in the centre or to the right ("<> ", ">> "): its words, and a list item's marker with them. */
@@ -37,11 +38,12 @@ export function TableView({ table }: { table: NoteTable }) {
 
 /**
  * A note as it reads: its lines with their markup, headings, list items with a square bullet or their number, indented
- * by level, tables, break lines; each line on the left, in the centre or on the right.
+ * by level, tables, break lines, photos; each line on the left, in the centre or on the right. A photo the text runs
+ * around stays inside the note (flow-root).
  */
 export function NoteText({ text, className = "" }: { text: string; className?: string }) {
   return (
-    <div className={`space-y-0.5 break-words ${className}`} data-note-text>
+    <div className={`flow-root space-y-0.5 break-words ${className}`} data-note-text>
       {parseNote(text).map((line, i) =>
         line.kind === "blank" ? (
           <div key={i} className="h-3" />
@@ -49,6 +51,8 @@ export function NoteText({ text, className = "" }: { text: string; className?: s
           <hr key={i} className="note-rule" />
         ) : line.kind === "table" ? (
           <TableView key={i} table={line} />
+        ) : line.kind === "photo" ? (
+          <NotePhotoView key={i} photo={line} />
         ) : line.kind === "heading" ? (
           // A level under the page's own headings, so the page's outline stays whole.
           (() => {

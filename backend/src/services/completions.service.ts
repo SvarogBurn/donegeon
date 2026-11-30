@@ -2,7 +2,7 @@ import { Prisma, type Task } from "@prisma/client";
 import { restDays, restRanges } from "../../../shared/health.js";
 import { currentRound, dueAfter, movesFrom } from "../../../shared/repeat.js";
 import { alreadyMade } from "../lib/clientId.js";
-import { HttpError } from "../lib/httpError.js";
+import { HttpError, notFound } from "../lib/httpError.js";
 import { prisma } from "../lib/prisma.js";
 import { untickedSchema } from "../schemas/task.js";
 import { bookTask, keepRoundTicks, reverseBooking } from "./points.service.js";
@@ -62,10 +62,26 @@ export async function pressTask(task: Task, id: string | undefined, { today, at 
   return { completion, isNew: true, nextDue: next };
 }
 
-/** Every day it was pressed on, a day once per press: all of them, unlike the trees, which only carry the last few. */
-export async function pressDaysOf(task: Task) {
-  const presses = await prisma.taskCompletion.findMany({ where: { taskId: task.id }, select: { day: true }, orderBy: { day: "asc" } });
-  return presses.map((press) => press.day);
+/** Every press, oldest first, with its rating and times: all of them, unlike the trees, which only carry the last few. */
+export function pressesOf(task: Task) {
+  return prisma.taskCompletion.findMany({
+    where: { taskId: task.id },
+    select: { id: true, day: true, createdAt: true, rating: true, startTime: true, endTime: true },
+    orderBy: [{ day: "asc" }, { createdAt: "asc" }],
+  });
+}
+
+/** What can be changed on a press after it: its rating and when it started and ended (null = none). */
+export interface PressEdit {
+  rating?: number | null;
+  startTime?: string | null;
+  endTime?: string | null;
+}
+
+/** A press's rating or times set or cleared. A press taken back meanwhile is "not found". */
+export async function editPress(task: Task, completionId: string, changes: PressEdit) {
+  const { count } = await prisma.taskCompletion.updateMany({ where: { id: completionId, taskId: task.id }, data: changes });
+  if (count === 0) throw notFound("Press");
 }
 
 /** Its round is still to come: done for now, so a press from a notification left lying has nothing to do. */

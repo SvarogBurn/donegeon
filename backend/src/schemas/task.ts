@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DEADLINE_TYPES, REPEAT_UNITS } from "../../../shared/enums.js";
-import { id, index, labelIds, localDate, points } from "./common.js";
+import { id, index, labelIds, localDate, photoIds, points } from "./common.js";
 
 const title = z.string().trim().min(1, "Title is required").max(300);
 const notes = z.string().trim().max(5000).nullish();
@@ -44,6 +44,8 @@ export type TaskInput = z.infer<typeof taskInput>;
 export const taskPatch = z.object({
   title: title.optional(),
   notes,
+  /** The photos its note names now, sent with a changed note (see claimPhotos). */
+  photoIds: photoIds.optional(),
   /** Full replacement sets: the task ends up with exactly these goals / tags. */
   goalIds: labelIds.optional(),
   tagIds: labelIds.optional(),
@@ -56,6 +58,8 @@ export const taskPatch = z.object({
   pointsToSubtasks: z.boolean().optional(),
   /** A habit left out of the Stats page's Habits box and the Consistency stat. */
   hideInStats: z.boolean().optional(),
+  /** Each press of it asks for a rating 1–10. */
+  asksRating: z.boolean().optional(),
   /** In or out of the Today box; a day = in it on that day (today if it has gone by). */
   today: z.union([z.boolean(), localDate]).optional(),
   /** In or out of the Week box; one coming in goes last on today. */

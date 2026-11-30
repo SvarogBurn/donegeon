@@ -52,10 +52,16 @@ function HeatLegend() {
 /**
  * A dot per day, a column per week, the newest week at the right: the more
  * done that day, the stronger the dot. When the box is too narrow for every
- * week, the oldest ones are cut off at the left. `bare`: only the dots, for a small copy.
+ * week, the oldest ones are cut off at the left. `bare`: only the dots, for a small copy. `ratings`: a task that asks for
+ * a rating 1–10 (Task.asksRating) colours its days by the day's highest rating instead of by the count (see ratingColor).
  */
-export function CalendarDots({ weeks, bare = false, label = "Tasks done per day over the last year" }: { weeks: { day: string; count: number | null }[][]; bare?: boolean; label?: string }) {
+export function CalendarDots({ weeks, bare = false, label = "Tasks done per day over the last year", ratings }: { weeks: { day: string; count: number | null }[][]; bare?: boolean; label?: string; ratings?: Map<string, number> }) {
   const cap = heatCap(weeks.flat().map((cell) => cell.count ?? 0));
+  const colorOf = (day: string, count: number) => (ratings && count > 0 ? ratingColor(ratings.get(day)) : `var(--heat-${heatLevel(count, cap)})`);
+  const titleOf = (day: string, count: number) => {
+    const rating = ratings?.get(day);
+    return `${formatDay(day, true)}/${day.slice(0, 4)}: ${count} done${ratings && count > 0 ? (rating ? `, at worst ${rating} of 10` : ", not rated") : ""}`;
+  };
   return (
     <div className="space-y-1">
       <div className="flex gap-1">
@@ -88,8 +94,9 @@ export function CalendarDots({ weeks, bare = false, label = "Tasks done per day 
                       className="size-[10px]"
                       data-day={day}
                       data-count={count}
-                      style={{ backgroundColor: `var(--heat-${heatLevel(count, cap)})` }}
-                      title={`${formatDay(day, true)}/${day.slice(0, 4)}: ${count} done`}
+                      data-rating={ratings?.get(day)}
+                      style={{ backgroundColor: colorOf(day, count) }}
+                      title={titleOf(day, count)}
                     />
                   ),
                 )}
@@ -100,6 +107,24 @@ export function CalendarDots({ weeks, bare = false, label = "Tasks done per day 
       </div>
       {!bare && <HeatLegend />}
     </div>
+  );
+}
+
+/** A rating's dot: 1 the palest of the chart's colour, 10 all of it; a day pressed but not rated is grey. */
+export const ratingColor = (rating: number | undefined) => (rating ? `color-mix(in srgb, var(--chart) ${10 + rating * 9}%, var(--chart-track))` : "#a8a29e");
+
+/** Under dots coloured by rating: 1 to 10, and the grey of a day not rated. */
+export function RatingLegend() {
+  return (
+    <p className="flex items-center justify-end gap-[2px] text-xs text-stone-500" aria-hidden data-rating-legend>
+      <span className="mr-1">1</span>
+      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rating) => (
+        <span key={rating} className="size-[10px]" style={{ backgroundColor: ratingColor(rating) }} />
+      ))}
+      <span className="ml-1">10</span>
+      <span className="ml-2 size-[10px]" style={{ backgroundColor: ratingColor(undefined) }} />
+      <span className="ml-1">not rated</span>
+    </p>
   );
 }
 
@@ -149,6 +174,38 @@ export function PairColumns({ weeks }: { weeks: FlowWeek[] }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * Ratings 1–10 in the order they were given, oldest at the left: a line through them, a square on each, and lines at
+ * 1, 5 and 10. Spaced by press, not by day, so a day of many presses doesn't squeeze them together (a task's page, PressLog).
+ */
+export function RatingLine({ points, label }: { points: { rating: number; title: string }[]; label: string }) {
+  const width = 300;
+  const height = 100;
+  const pad = 6;
+  const x = (i: number) => (points.length === 1 ? width / 2 : pad + (i * (width - 2 * pad)) / (points.length - 1));
+  const y = (rating: number) => height - pad - ((rating - 1) * (height - 2 * pad)) / 9;
+  return (
+    <div className="flex gap-1 text-[10px] tabular-nums text-stone-500" data-rating-line={points.map((point) => point.rating).join(",")}>
+      <div className="flex flex-col justify-between py-0.5 text-right" aria-hidden>
+        <span>10</span>
+        <span>5</span>
+        <span>1</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-24 min-w-0 flex-1" role="img" aria-label={label}>
+        {[1, 5, 10].map((line) => (
+          <line key={line} x1={0} x2={width} y1={y(line)} y2={y(line)} stroke="var(--chart-track)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        ))}
+        <polyline points={points.map((point, i) => `${x(i)},${y(point.rating)}`).join(" ")} fill="none" stroke="var(--chart)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        {points.map((point, i) => (
+          <rect key={i} x={x(i) - 2.5} y={y(point.rating) - 2.5} width={5} height={5} fill="var(--chart)">
+            <title>{point.title}</title>
+          </rect>
+        ))}
+      </svg>
     </div>
   );
 }

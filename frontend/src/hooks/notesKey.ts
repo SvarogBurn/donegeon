@@ -5,6 +5,7 @@ import * as notesApi from "../api/notes";
 import { hasPlainWords, isSealed, newNotesKey, openKey, openNote, sealKey, usableKey, type SealedKey } from "../lib/noteCrypto";
 import { deviceKey, forgetDeviceKey, keepDeviceKey } from "../lib/notesKey";
 import { normalizeNotifications } from "../lib/notifySettings";
+import { listNotePhotos, resendPhoto } from "../lib/photos";
 import type { NotesData } from "../lib/offline/noteChanges";
 import type { User } from "../types";
 import { useEditNote } from "./notes";
@@ -72,6 +73,8 @@ export function useEncryptNotes() {
       const { notes } = await notesApi.listNotes();
       // updateNote seals them with the key kept above.
       for (const note of notes.filter(hasPlainWords)) await notesApi.updateNote(note.id, { title: note.title, text: note.text });
+      // And their photos.
+      for (const photo of await listNotePhotos()) await resendPhoto(photo, key, true);
     },
     onSettled: () => reloadNotes(queryClient),
   });
@@ -95,6 +98,7 @@ export function useDecryptNotes() {
           const { title, text } = await openNote(kept.key, note);
           await notesApi.updateNote(note.id, { title, text });
         }
+        for (const photo of await listNotePhotos()) await resendPhoto(photo, kept.key, false);
         queryClient.setQueryData(ME, await authApi.updateMe({ notesKey: null }));
       } catch (error) {
         keepDeviceKey(kept);
@@ -139,11 +143,24 @@ export function useNotesKeyCheck() {
 
 /**
  * The notes the server keeps unsealed though they are encrypted (written on a device that didn't know yet, or left
- * over when switching it on didn't finish), sealed now: saved again, sealed on the way (api/notes).
+ * over when switching it on didn't finish), sealed now: saved again, sealed on the way (api/notes). Their photos too,
+ * once each time the page opens.
  */
 export function useSealPlainNotes(data: NotesData | undefined) {
   const { mutate } = useEditNote();
   const asked = useRef(new Set<string>());
+  const photosAsked = useRef(false);
+  const encrypted = useNotesEncrypted();
+  const opened = Boolean(data && !data.locked);
+  useEffect(() => {
+    if (!encrypted || !opened || photosAsked.current) return;
+    photosAsked.current = true;
+    void (async () => {
+      const kept = await deviceKey();
+      if (!kept) return;
+      for (const photo of await listNotePhotos()) if (!photo.sealed) await resendPhoto(photo, kept.key, true);
+    })().catch(() => (photosAsked.current = false));
+  }, [encrypted, opened]);
   useEffect(() => {
     for (const id of data?.plain ?? []) {
       const note = data?.notes.find((n) => n.id === id);

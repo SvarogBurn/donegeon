@@ -104,3 +104,18 @@ export async function openNote<T extends { title: string; text: string }>(key: C
 
 /** Whether a note as the server sent it has words that aren't sealed. */
 export const hasPlainWords = (note: { title: string; text: string }) => [note.title, note.text].some((words) => words !== "" && !isSealed(words));
+
+/** A photo's bytes sealed (the iv first, then AES-GCM's), for a photo in an encrypted note. */
+export async function sealBytes(key: CryptoKey, bytes: ArrayBuffer): Promise<Uint8Array<ArrayBuffer>> {
+  const iv = random(IV_BYTES);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes));
+  const both = new Uint8Array(IV_BYTES + sealed.length);
+  both.set(iv);
+  both.set(sealed, IV_BYTES);
+  return both;
+}
+
+/** A sealed photo's bytes opened; it throws when they weren't sealed with `key`. */
+export async function openBytes(key: CryptoKey, sealed: ArrayBuffer): Promise<ArrayBuffer> {
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(sealed, 0, IV_BYTES) }, key, new Uint8Array(sealed, IV_BYTES));
+}

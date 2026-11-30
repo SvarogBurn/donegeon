@@ -57,8 +57,8 @@ export function useCombinedCountdown() {
 export const useCountdown = (taskId: string, enabled = true) =>
   useQuery({ queryKey: [...COUNTDOWN, taskId], queryFn: () => tasksApi.getCountdown(taskId), retry: false, enabled });
 
-/** The days a persistent task was pressed on; with the trees' key in front, so a press brings them up to date. */
-export const useTaskPresses = (taskId: string) => useQuery({ queryKey: [...TASKS, "presses", taskId], queryFn: () => tasksApi.getPressDays(taskId) });
+/** A persistent task's presses (the days, and each with its rating and times); with the trees' key in front, so a press or a rating brings them up to date. */
+export const useTaskPresses = (taskId: string) => useQuery({ queryKey: [...TASKS, "presses", taskId], queryFn: () => tasksApi.getPresses(taskId) });
 
 /**
  * How deep a task under `parentId` sits: 0 for a main task. A parent that isn't among the loaded trees counts as a main
@@ -231,6 +231,7 @@ export const useToggleTask = () => useChange("toggle");
 /** One press of a persistent task's "done it" button; `completionId` is made by the caller (newId), for its undo. */
 export const usePressTask = () => useChange("press");
 export const useUndoPress = () => useChange("undoPress");
+export const useEditPress = () => useChange("editPress");
 export const useDeleteTask = () => useChange("delete");
 export const useRestoreTask = () => useChange("restore");
 export const useUpdateTask = () => useChange("update");

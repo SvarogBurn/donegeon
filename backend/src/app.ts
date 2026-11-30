@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { ZodError } from "zod";
 import { HttpError } from "./lib/httpError.js";
+import { purgeAfterChanges } from "./lib/jobs.js";
+import { changedByMiddleware } from "./lib/changedBy.js";
 import { localDateMiddleware } from "./lib/localDate.js";
 import { keepSessionAlive, sessions } from "./lib/sessions.js";
 import { requireAuth } from "./middleware/requireAuth.js";
@@ -16,9 +18,11 @@ import { goalsRouter } from "./routes/goals.routes.js";
 import { layoutRouter } from "./routes/layout.routes.js";
 import { listsRouter } from "./routes/lists.routes.js";
 import { notesRouter } from "./routes/notes.routes.js";
+import { MAX_PHOTO_BYTES, photosRouter } from "./routes/photos.routes.js";
 import { notificationsRouter } from "./routes/notifications.routes.js";
 import { peopleRouter } from "./routes/people.routes.js";
 import { pointsRouter } from "./routes/points.routes.js";
+import { santaLinkRouter, santaRouter } from "./routes/santa.routes.js";
 import { storiesRouter } from "./routes/stories.routes.js";
 import { tagsRouter } from "./routes/tags.routes.js";
 import { tasksRouter } from "./routes/tasks.routes.js";
@@ -54,13 +58,18 @@ export function createApp() {
   // One line per request, in production (or with LOG_REQUESTS=1): the host keeps what the process writes.
   if ((process.env.LOG_REQUESTS ?? (isProd ? "1" : "0")) === "1") app.use(logRequests);
 
+  // A photo in a note comes as its bytes, up to MAX_PHOTO_BYTES (body-parser skips a body already read).
+  app.use("/api/photos", express.raw({ type: () => true, limit: MAX_PHOTO_BYTES }));
   // A note may be a million characters long: more room for its requests (body-parser skips a body already read).
   app.use("/api/notes", express.json({ limit: "4mb" }));
   app.use(express.json({ limit: "100kb" }));
 
   app.use(sessions(sessionSecret, isProd));
   app.use(localDateMiddleware);
+  app.use(changedByMiddleware);
   app.use(keepSessionAlive);
+  // A change may have deleted something: it is purged once past restoring (lib/jobs.ts; no purge runs on a clock).
+  app.use("/api", purgeAfterChanges);
 
   const api = express.Router();
   // For the host's "is it up?" check; needs no login and no database.
@@ -74,6 +83,7 @@ export function createApp() {
   api.use("/folders", requireAuth, foldersRouter);
   api.use("/tasks", requireAuth, tasksRouter);
   api.use("/notes", requireAuth, notesRouter);
+  api.use("/photos", requireAuth, photosRouter);
   api.use("/dashboard", requireAuth, dashboardRouter);
   api.use("/points", requireAuth, pointsRouter);
   api.use("/layout", requireAuth, layoutRouter);
@@ -81,6 +91,9 @@ export function createApp() {
   api.use("/stories", requireAuth, storiesRouter);
   api.use("/people", requireAuth, peopleRouter);
   api.use("/breakdown", requireAuth, breakdownRouter);
+  api.use("/santa", requireAuth, santaRouter);
+  // A Secret Santa member's own link and the group's link: no login, the link is the key.
+  api.use("/santa-link", santaLinkRouter);
   // Its own requireAuth: the hourly call that wakes the server comes with a secret, not a session.
   api.use("/notifications", notificationsRouter);
   api.use((_req, _res) => {

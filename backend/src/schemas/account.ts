@@ -162,6 +162,8 @@ export const settings = z
     statsTab: z.boolean(),
     calendarTab: z.boolean(),
     boxColorEdit: z.boolean(),
+    /** Whether a persistent task's menu offers asking for a rating 1–10 on each press. */
+    ratingsOn: z.boolean(),
     pointsOff: z.boolean(),
     healthOff: z.boolean(),
     freezeOff: z.boolean(),

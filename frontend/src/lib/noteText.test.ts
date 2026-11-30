@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addColumn, addRow, alignLines, clearCells, moveColumn, moveRow, isTableShortcut, placeTable, doubledMarker, enterOnLine, findTables, isRule, isTableRow, itemPrefix, lineAlign, newTable, parseNote, removeColumn, removeRow, withCell, writeTable } from "./noteText";
+import { addColumn, addRow, alignLines, clearCells, moveColumn, moveRow, isTableShortcut, placeTable, doubledMarker, enterOnLine, findTables, isRule, isTableRow, itemPrefix, lineAlign, newTable, parseNote, removeColumn, removeRow, withCell, writeTable, readPhoto, writePhoto, newPhoto, photoIdsIn, stripPhotos, placeLine } from "./noteText";
 
 describe("parseNote", () => {
   it("reads text, blank lines and list items", () => {
@@ -228,5 +228,50 @@ describe("break lines", () => {
   it("is never aligned", () => {
     expect(parseNote("<> -----")).toEqual([{ kind: "rule" }]);
     expect(alignLines("a\n-----\nb", 0, 9, "center").text).toBe("<> a\n-----\n<> b");
+  });
+});
+
+describe("photos", () => {
+  const id = "3f2a6c1e-0b7d-4c55-9a1e-2b3c4d5e6f70";
+  const line = `![Our *cat* \\] here](photo:${id} "right around 40% 2400x1800")`;
+
+  it("reads a photo's line", () => {
+    expect(readPhoto(line)).toEqual({ id, caption: "Our *cat* ] here", place: "right", wrap: "around", width: 40, w: 2400, h: 1800 });
+    expect(parseNote(`text\n${line}\nmore`)[1]).toMatchObject({ kind: "photo", id, place: "right" });
+  });
+
+  it("writes it back as it was", () => {
+    expect(writePhoto(readPhoto(line)!)).toBe(line);
+    expect(writePhoto({ ...newPhoto(id, 10, 20), caption: "a\\b" })).toBe(`![a\\\\b](photo:${id} "center apart 100% 10x20")`);
+    expect(readPhoto(writePhoto({ ...newPhoto(id, 10, 20), caption: "a\\b ]" }))!.caption).toBe("a\\b ]");
+  });
+
+  it("never puts the text around a photo in the centre, and keeps its width in bounds", () => {
+    expect(readPhoto(`![](photo:${id} "center around 40% 1x1")`)!.wrap).toBe("apart");
+    expect(readPhoto(`![](photo:${id} "left around 3% 1x1")`)!.width).toBe(10);
+    expect(readPhoto(`![](photo:${id} "")`)).toMatchObject({ place: "center", wrap: "apart", width: 100, w: 0, h: 0 });
+  });
+
+  it("isn't a photo when it names something else, or has more on its line", () => {
+    expect(readPhoto(`![x](https://example.com/a.png)`)).toBeNull();
+    expect(readPhoto(`${line} and words`)).toBeNull();
+    expect(parseNote(`![x](https://example.com/a.png)`)[0].kind).toBe("text");
+  });
+
+  it("lists a note's photos once each, and leaves them out of its words", () => {
+    const other = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const text = `a\n${line}\n![](photo:${other} "left apart 50% 1x1")\n${line}`;
+    expect(photoIdsIn(text)).toEqual([id, other]);
+    expect(stripPhotos(text)).toBe("a\nOur *cat* ] here\n\nOur *cat* ] here");
+  });
+
+  it("isn't aligned by the alignment buttons", () => {
+    expect(alignLines(`a\n${line}`, 0, 5, "center").text).toBe(`<> a\n${line}`);
+  });
+
+  it("moves a photo's line among the others", () => {
+    expect(placeLine("a\nP\nb\nc", 2, 4)).toEqual({ text: "a\nb\nc\nP", from: 6 });
+    expect(placeLine("a\nP\nb", 2, 0)).toEqual({ text: "P\na\nb", from: 0 });
+    expect(placeLine("a\nP\nb", 2, 2)).toEqual({ text: "a\nP\nb", from: 2 });
   });
 });

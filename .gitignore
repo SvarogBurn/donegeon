@@ -1,5 +1,6 @@
 node_modules/
 dist/
+backend/.photos/
 .env
 .env.*
 !.env.example

@@ -4,9 +4,10 @@ import { OPENS_SEALED_HEADER, SEALED_PREFIX } from "../../../shared/constants.js
 import { alreadyMade } from "../lib/clientId.js";
 import { needsRestore } from "../lib/deleted.js";
 import { HttpError, notFound } from "../lib/httpError.js";
+import { claimPhotos } from "../lib/photos.js";
 import { prisma } from "../lib/prisma.js";
 import { userId } from "../middleware/requireAuth.js";
-import { color, id, name } from "../schemas/common.js";
+import { color, id, name, photoIds } from "../schemas/common.js";
 import { nextPosition, writeOrder } from "../services/ordering.service.js";
 import { ownNote, ownNoteFolder } from "../services/ownership.js";
 
@@ -28,11 +29,14 @@ const noteInput = z.object({
   title: title.optional(),
   text: text.optional(),
   noteFolderId: id.nullable().optional(),
+  /** The photos its text names (see claimPhotos). */
+  photoIds: photoIds.optional(),
 });
 const notePatch = z.object({
   title: title.optional(),
   text: text.optional(),
   noteFolderId: id.nullable().optional(),
+  photoIds: photoIds.optional(),
 });
 const noteFolderInput = z.object({ name: name(60).optional(), color: color.optional(), parentId: id.nullable().optional() });
 
@@ -104,7 +108,7 @@ notesRouter.get("/", async (req, res) => {
 
 // A new note goes first: the newest is at the top until it is moved.
 notesRouter.post("/", async (req, res) => {
-  const { id: noteId, ...input } = noteInput.parse(req.body);
+  const { id: noteId, photoIds: photos, ...input } = noteInput.parse(req.body);
   await checkApp(req);
   const owner = userId(req);
   const made = noteId && alreadyMade(await prisma.note.findUnique({ where: { id: noteId } }), owner);
@@ -123,17 +127,19 @@ notesRouter.post("/", async (req, res) => {
       createdAt: req.clientTime,
     },
   });
+  if (photos) await claimPhotos(owner, `note:${note.id}`, photos);
   res.status(201).json({ note });
 });
 
 notesRouter.patch("/:id", async (req, res) => {
-  const data = notePatch.parse(req.body);
+  const { photoIds: photos, ...data } = notePatch.parse(req.body);
   await checkApp(req);
   const owner = userId(req);
   const { id: noteId } = await ownNote(owner, req.params.id);
   await checkFolder(owner, data.noteFolderId);
   await checkSealed(owner, data);
   const note = await prisma.note.update({ where: { id: noteId }, data });
+  if (photos) await claimPhotos(owner, `note:${note.id}`, photos);
   res.json({ note });
 });
 

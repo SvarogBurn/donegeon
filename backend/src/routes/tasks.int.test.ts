@@ -31,10 +31,10 @@ afterAll(async () => {
 /** A signed-up user with a session of its own, who sends requests as the app does (on `TODAY`, or on `day`). */
 async function user() {
   let cookie = "";
-  const call = async (method: string, path: string, body?: unknown, day = TODAY) => {
+  const call = async (method: string, path: string, body?: unknown, day = TODAY, extra: Record<string, string> = {}) => {
     const res = await fetch(base + path, {
       method,
-      headers: { "X-Local-Date": day, Cookie: cookie, ...(body !== undefined && { "Content-Type": "application/json" }) },
+      headers: { "X-Local-Date": day, Cookie: cookie, ...extra, ...(body !== undefined && { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const set = res.headers.get("set-cookie");
@@ -205,6 +205,32 @@ describe("a habit's place on the Stats page", () => {
   });
 });
 
+describe("ratings on presses", () => {
+  it("keeps a press's rating and times, refuses a rating out of 1–10, and another user's press is not found", async () => {
+    const { call, listId } = await user();
+    expect((await call("PATCH", "/auth/me", { ratingsOn: true })).body.user.ratingsOn).toBe(true);
+    const pain = (await call("POST", "/tasks", { title: "Pain", listId, isPersistent: true })).body.task;
+    expect((await call("PATCH", `/tasks/${pain.id}`, { asksRating: true })).body.task.asksRating).toBe(true);
+    const press = (await call("POST", `/tasks/${pain.id}/completions`, {})).body.completion;
+
+    expect((await call("PATCH", `/tasks/${pain.id}/completions/${press.id}`, { rating: 7 })).status).toBe(204);
+    expect((await call("PATCH", `/tasks/${pain.id}/completions/${press.id}`, { startTime: "23:10", endTime: "01:05" })).status).toBe(204);
+    const read = (await call("GET", `/tasks/${pain.id}/completions`)).body;
+    expect(read.days).toEqual([TODAY]);
+    expect(read.presses[0]).toMatchObject({ id: press.id, day: TODAY, rating: 7, startTime: "23:10", endTime: "01:05" });
+    const trees = (await call("GET", "/tasks")).body.tasks;
+    expect(trees.find((task: { id: string }) => task.id === pain.id).completions[0].rating).toBe(7);
+
+    expect((await call("PATCH", `/tasks/${pain.id}/completions/${press.id}`, { rating: 11 })).status).toBe(400);
+    expect((await call("PATCH", `/tasks/${pain.id}/completions/${press.id}`, { startTime: "25:00" })).status).toBe(400);
+    expect((await call("PATCH", `/tasks/${pain.id}/completions/${press.id}`, { rating: null })).status).toBe(204);
+    expect((await call("GET", `/tasks/${pain.id}/completions`)).body.presses[0].rating).toBeNull();
+
+    const other = await user();
+    expect((await other.call("PATCH", `/tasks/${pain.id}/completions/${press.id}`, { rating: 3 })).status).toBe(404);
+  });
+});
+
 describe("deleting and bringing back", () => {
   it("brings a task back with its subtasks, and a restore sent twice is no error", async () => {
     const { call, listId } = await user();
@@ -367,6 +393,34 @@ describe("health", () => {
 
     await call("PATCH", "/auth/me", { healthOff: true }, later);
     expect((await call("GET", "/tasks/hp", undefined, later)).body.off).toBe(true);
+  });
+
+  it("the assistant's changes carry its mark and words, the user's own never; the user can take the mark off", async () => {
+    const { call, listId } = await user();
+    const own = (await call("POST", "/tasks", { title: "Mine", listId, jacksonNote: "pretending" })).body.task;
+    expect(own.jacksonAt ?? null).toBeNull();
+    // What the assistant's app sends: the user's own session, and the header that says it's the assistant.
+    const jackson = (method: string, path: string, body?: unknown) => call(method, path, body, TODAY, { "X-Changed-By": "jackson" });
+    const added = (await jackson("POST", "/tasks", { title: "UČI OP", today: true, jacksonNote: "added when you asked" })).body.task;
+    expect(added.jacksonAt).toBeTruthy();
+    expect(added.jacksonNote).toBe("added when you asked");
+    const moved = (await jackson("PATCH", `/tasks/${own.id}`, { deadlineDate: "2026-10-30", jacksonNote: "set the deadline to 30.10." })).body.task;
+    expect(moved.jacksonNote).toBe("set the deadline to 30.10.");
+    expect((await call("DELETE", `/tasks/${own.id}/jackson`)).status).toBe(204);
+    const trees = (await call("GET", "/tasks")).body.tasks as { id: string; jacksonAt: string | null }[];
+    expect(trees.find((t) => t.id === own.id)?.jacksonAt).toBeNull();
+    expect(trees.find((t) => t.id === added.id)?.jacksonAt).toBeTruthy();
+  });
+
+  it("the assistant's face: a small PNG, only for its own account", async () => {
+    const { call } = await user();
+    expect((await call("PUT", "/auth/me/helper-icon", { icon: "data:image/jpeg;base64,AAAA" })).status).toBe(400);
+    expect((await call("PUT", "/auth/me/helper-icon", { icon: "data:image/png;base64," + "A".repeat(70_000) })).status).toBe(400);
+    expect((await call("GET", "/auth/me/helper-icon")).status).toBe(404);
+    expect((await call("PUT", "/auth/me/helper-icon", { icon: "data:image/png;base64,iVBORw0KGgo=" })).status).toBe(204);
+    expect((await call("GET", "/auth/me")).body.user.helperIconAt).toBeTruthy();
+    expect((await call("DELETE", "/auth/me/helper-icon")).status).toBe(204);
+    expect((await call("GET", "/auth/me")).body.user.helperIconAt).toBeNull();
   });
 
   it("a rest day: what is missed on it costs nothing, and only the days from today on can be changed", async () => {

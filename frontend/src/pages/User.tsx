@@ -364,6 +364,15 @@ export function SettingsBox() {
         name="break-every"
         note={breakNote}
       />
+      <label className="flex items-center gap-2 text-xs">
+        <PixelCheckbox small checked={user.ratingsOn ?? false} onChange={(e) => update.mutate({ ratingsOn: e.target.checked })} data-ratings-on />
+        Rate presses 1–10
+      </label>
+      <p className="text-xs text-stone-500">
+        {user.ratingsOn
+          ? "A persistent task's ⋯ menu has \"Ask for 1–10 on each press\": then every press asks how bad (or how much), 1 the least, and its page lists them with their times."
+          : "Persistent tasks don't ask for a rating. Ratings given stay on their tasks' pages."}
+      </p>
       </SettingsSection>
       {/* The dashboard's deadlines box: its tabs, its Per day, its colours. */}
       <SettingsSection name="deadlines" title="Deadlines box">

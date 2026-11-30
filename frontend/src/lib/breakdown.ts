@@ -1,4 +1,5 @@
 import { plainTitle } from "./markup";
+import { stripPhotos } from "./noteText";
 
 /** The task the breakdown panel is suggesting steps for: what is sent about it, and where the steps go. */
 export interface BreakdownTarget {
@@ -19,9 +20,12 @@ function set(next: BreakdownTarget | null) {
   listeners.forEach((listener) => listener());
 }
 
-/** Opens the panel for a task (!breakdown typed into it, or the ⋯ menu's "Break it down"). Titles go as words, their markup left out. */
-export const openBreakdown = ({ title, parent, existing, ...rest }: BreakdownTarget) =>
-  set({ ...rest, title: plainTitle(title), parent: parent && plainTitle(parent), existing: existing.map(plainTitle) });
+/**
+ * Opens the panel for a task (!breakdown typed into it, or the ⋯ menu's "Break it down"). Titles go as words, their markup
+ * left out; the note's photos as their captions.
+ */
+export const openBreakdown = ({ title, parent, existing, notes, ...rest }: BreakdownTarget) =>
+  set({ ...rest, title: plainTitle(title), notes: notes && stripPhotos(notes), parent: parent && plainTitle(parent), existing: existing.map(plainTitle) });
 export const closeBreakdown = () => current && set(null);
 export const getBreakdown = () => current;
 export function onBreakdown(listener: () => void) {

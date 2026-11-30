@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { HttpError } from "../lib/httpError.js";
+import { claimPhotos } from "../lib/photos.js";
 import { prisma } from "../lib/prisma.js";
 import { userId } from "../middleware/requireAuth.js";
 import { localDate } from "../schemas/common.js";
@@ -11,6 +12,7 @@ import { ownTask } from "../services/ownership.js";
 import { assertNotDivider } from "../services/taskRules.js";
 import { countdownOf, donePage, doneOn, openTrees, progressDays, searchTasks, statRows } from "../services/taskRead.service.js";
 import { clearAnswered } from "../services/notifications.service.js";
+import { clearJacksonMark, markByJackson } from "../services/jacksonMark.js";
 import { createTask, deleteTask, doneToday, moveRound, moveTask, restoreTask, toggleTask, updateTask } from "../services/taskWrite.service.js";
 import { completionsRouter } from "./completions.routes.js";
 
@@ -78,12 +80,23 @@ tasksRouter.get("/:id/countdown", async (req, res) => {
 
 tasksRouter.post("/", async (req, res) => {
   const { task, isNew } = await createTask(userId(req), taskInput.parse(req.body), momentOf(req));
-  res.status(isNew ? 201 : 200).json({ task });
+  // Written by the user's assistant: its mark goes on it (see services/jacksonMark).
+  const mark = req.byJackson ? await markByJackson(task.id, req.body) : {};
+  res.status(isNew ? 201 : 200).json({ task: { ...task, ...mark } });
 });
 
 tasksRouter.patch("/:id", async (req, res) => {
-  const input = taskPatch.parse(req.body);
-  res.json({ task: await updateTask(await pathTask(req), input, req.localDate) });
+  const { photoIds, ...input } = taskPatch.parse(req.body);
+  const task = await updateTask(await pathTask(req), input, req.localDate);
+  if (photoIds) await claimPhotos(task.userId, `task:${task.id}`, photoIds);
+  const mark = req.byJackson ? await markByJackson(task.id, req.body) : {};
+  res.json({ task: { ...task, ...mark } });
+});
+
+// The user saw what their assistant did: its mark comes off the task.
+tasksRouter.delete("/:id/jackson", async (req, res) => {
+  await clearJacksonMark((await pathTask(req)).id);
+  res.status(204).end();
 });
 
 // A round of a task on a schedule moved to another day in the Week box (see moveRound).
@@ -99,6 +112,7 @@ tasksRouter.post("/:id/week", async (req, res) => {
   const task = await pathTask(req);
   assertNotDivider(task, "A divider stays in its list");
   await prisma.$transaction((tx) => placeInWeek(tx, task.userId, task.id, day, after, req.localDate));
+  if (req.byJackson) await markByJackson(task.id, req.body);
   res.status(204).end();
 });
 
@@ -110,7 +124,8 @@ tasksRouter.patch("/:id/toggle", async (req, res) => {
   const task = await pathTask(req);
   const toggled = await toggleTask(task, done, momentOf(req));
   if (fromNotification && toggled.isComplete) await clearAnswered(task.userId, task.id);
-  res.json({ task: toggled, doneToday: await doneToday(task, req.localDate) });
+  const mark = req.byJackson ? await markByJackson(task.id, req.body) : {};
+  res.json({ task: { ...toggled, ...mark }, doneToday: await doneToday(task, req.localDate) });
 });
 
 tasksRouter.use("/:id/completions", completionsRouter);

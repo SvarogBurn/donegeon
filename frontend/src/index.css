@@ -1622,6 +1622,61 @@
   .note-editor .cm-note-table-bar [aria-pressed="true"] {
     @apply text-[#3544a1] dark:text-[#cbdbfc];
   }
+  /*
+   * A photo in the editor (see PhotoWidget): a block of its own, or, with the text around it, a block no height at all
+   * whose photo floats, so the lines after it run down beside it. Selected (focused, or its caption written in): a blue
+   * frame, its buttons over its top edge, the size handle at its bottom corner.
+   */
+  .note-editor .cm-note-photo {
+    @apply text-left outline-none;
+  }
+  .note-editor .cm-note-photo-around {
+    height: 0;
+  }
+  .note-editor .cm-note-photo .note-photo {
+    @apply relative outline-none;
+  }
+  .note-editor .cm-note-photo .note-photo:focus-within {
+    outline: 2px solid #639bff;
+    outline-offset: 2px;
+  }
+  .note-editor .cm-note-photo .note-photo-frame {
+    @apply cursor-pointer;
+  }
+  .note-editor .cm-note-photo-bar {
+    @apply absolute top-1 left-1 z-10 hidden flex-wrap items-center gap-1 border-2 border-stone-400 bg-stone-100 p-1 dark:border-stone-600 dark:bg-stone-900;
+    width: max-content;
+    max-width: min(20rem, 85vw);
+  }
+  .note-editor .note-photo-right .cm-note-photo-bar {
+    @apply right-1 left-auto;
+  }
+  .note-editor .note-photo:focus-within .cm-note-photo-bar {
+    @apply flex;
+  }
+  .note-editor .cm-note-photo-bar [aria-pressed="true"] {
+    @apply text-[#3544a1] dark:text-[#cbdbfc];
+  }
+  .note-editor .cm-note-photo-bar button:disabled {
+    @apply opacity-40;
+  }
+  .note-editor .cm-note-photo-move {
+    @apply flex cursor-move touch-none items-center text-stone-500 select-none dark:text-stone-400;
+  }
+  .note-editor .cm-note-photo-size {
+    @apply invisible absolute -right-2 -bottom-2 z-10 size-4 cursor-nwse-resize touch-none border-2 border-stone-100 bg-[#639bff] dark:border-stone-950;
+  }
+  .note-editor .note-photo-right .cm-note-photo-size {
+    @apply right-auto -left-2 cursor-nesw-resize;
+  }
+  .note-editor .note-photo:focus-within .cm-note-photo-size {
+    @apply visible;
+  }
+  .note-editor .cm-note-caption {
+    @apply block w-full resize-none overflow-hidden bg-transparent p-0 text-center outline-none;
+    font: inherit;
+    color: inherit;
+  }
   .note-editor.note-paper:focus-within {
     box-shadow:
       -2px 0 #639bff,
@@ -1682,6 +1737,41 @@
   }
   .note-table th {
     @apply border-b-[#639bff] font-normal text-[#3544a1] dark:border-b-[#639bff] dark:text-[#cbdbfc];
+  }
+  /*
+   * A photo in a note (see NotePhoto): its share of the note's width, never wider than itself. Apart, it stands on its
+   * own lines (on the left, in the centre or on the right) below anything floating before it; around, it floats left or
+   * right and the text runs down beside it. Its room is kept before it loads; its caption is small, under it.
+   */
+  .note-photo {
+    @apply mx-0 my-1 block;
+  }
+  .note-photo-apart {
+    clear: both;
+  }
+  .note-photo-apart.note-photo-center {
+    @apply mx-auto;
+  }
+  .note-photo-apart.note-photo-right {
+    @apply ml-auto;
+  }
+  .note-photo-around.note-photo-left {
+    @apply float-left mr-3 mb-1;
+  }
+  .note-photo-around.note-photo-right {
+    @apply float-right mb-1 ml-3;
+  }
+  .note-photo-frame {
+    @apply relative w-full overflow-hidden bg-stone-200 dark:bg-stone-800;
+  }
+  .note-photo-frame img {
+    @apply block h-full w-full object-contain;
+  }
+  .note-photo-missing {
+    @apply flex h-full min-h-12 w-full items-center justify-center p-2 text-xs text-stone-500;
+  }
+  .note-photo figcaption {
+    @apply pt-1 text-center text-xs text-stone-500 dark:text-stone-400;
   }
   /* On a small card, a heading is the text's own size: there is little room. */
   .note-card .note-heading {
@@ -1969,6 +2059,24 @@
   }
   .btn-quiet {
     @apply rounded px-1.5 py-1 text-xs text-stone-500 hover:bg-stone-200 hover:text-stone-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100;
+  }
+  /* A number of the 1–10 asked after a press (TaskTree/RatePopup); the one it has now in the chart's blue. Finger-sized on touch screens. */
+  .rate-number {
+    @apply min-w-6 bg-stone-200 px-1 py-1 text-center text-xs tabular-nums text-stone-800 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700;
+  }
+  .rate-number.is-picked {
+    background-color: var(--chart);
+    color: white;
+  }
+  @media (pointer: coarse) {
+    .rate-number {
+      min-width: 32px;
+      min-height: 32px;
+    }
+  }
+  /* A press's rating beside its copy under the row (TaskTree/PressCopies): a small number that opens the popup again. */
+  .press-rating {
+    @apply flex-none bg-stone-200 px-1 text-[10px] leading-4 tabular-nums text-stone-700 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700;
   }
   /*
    * The character sheet (components/Character). The character stands on a pale floor; its name is the box's title.

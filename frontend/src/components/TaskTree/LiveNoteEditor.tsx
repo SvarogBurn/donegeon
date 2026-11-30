@@ -1,7 +1,8 @@
 import { defaultKeymap, history, historyKeymap, insertNewline, isolateHistory, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState, StateField, Transaction, type Line, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, placeholder, runScopeHandlers, type Command, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useChange } from "../../hooks/mutations";
 import { markupRanges, parseMarkup, toggleMarker, type MarkupNode, type MarkupStyle } from "../../lib/markup";
 import {
   addColumn,
@@ -13,22 +14,30 @@ import {
   doubledMarker,
   enterOnLine,
   findTables,
+  isPhotoLine,
   isTableRow,
   isTableShortcut,
   itemPrefix,
   lineMarks,
   moveColumn,
   moveRow,
+  newPhoto,
   newTable,
+  placeLine,
   placeTable,
+  readPhoto,
   readTable,
   removeColumn,
   removeRow,
   withCell,
+  writePhoto,
   writeTable,
+  type NotePhoto,
   type NoteTable,
   type TableCells,
 } from "../../lib/noteText";
+import { keepNewPhoto, PhotoError, photoUrl } from "../../lib/photos";
+import { photoAlt, photoLooks } from "./NotePhotoView";
 import type { NoteEditorProps } from "./NoteEditor";
 
 const MAX_LENGTH = 5000;
@@ -156,7 +165,8 @@ function readAsWritten(view: EditorView): DecorationSet {
     // A table's rows are its grid's (see TableWidget).
     if (!line.text.trim() || isTableRow(line.text)) continue;
     const { alignEnd, markEnd, tail, line: read } = lineMarks(line.text);
-    if (read.kind === "blank" || read.kind === "table") continue;
+    // A photo's line is its widget's (see PhotoWidget).
+    if (read.kind === "blank" || read.kind === "table" || read.kind === "photo") continue;
     const writing = touches(line.from, line.to);
     // A break line: the line drawn across, its dashes faint while it is written on.
     if (read.kind === "rule") {
@@ -256,8 +266,8 @@ function rewrite(view: EditorView, spot: TableSpot, table: NoteTable | null, ste
   view.focus();
 }
 
-/** The caret to the line before the table (`down` false) or after it, made if the note has none there. */
-function leaveTable(view: EditorView, spot: TableSpot, down: boolean) {
+/** The caret to the line before the table or photo (`down` false) or after it, made if the note has none there. */
+function leaveTable(view: EditorView, spot: { from: number; to: number }, down: boolean) {
   const { doc } = view.state;
   if (down) view.dispatch(spot.to < doc.length ? { selection: { anchor: spot.to + 1 } } : { changes: { from: spot.to, insert: "\n" }, selection: { anchor: spot.to + 1 }, userEvent: "input" });
   else view.dispatch(spot.from > 0 ? { selection: { anchor: spot.from - 1 } } : { changes: { from: 0, insert: "\n" }, selection: { anchor: 0 }, userEvent: "input" });
@@ -996,6 +1006,556 @@ function putRule(view: EditorView) {
   view.dispatch({ changes: { from, to: line.to, insert }, selection: { anchor: from + insert.length + (line.number === doc.lines ? 0 : 1) }, scrollIntoView: true, userEvent: "input", annotations: isolateHistory.of("full") });
   view.focus();
 }
+/** A photo's line in the note: where it starts and ends, and how it reads. */
+interface PhotoSpot {
+  from: number;
+  to: number;
+  photo: NotePhoto;
+}
+
+/** The photo whose line starts at `from`; null if there is none. */
+function photoFrom(doc: Text, from: number): PhotoSpot | null {
+  if (from < 0 || from > doc.length) return null;
+  const line = doc.lineAt(from);
+  const photo = line.from === from ? readPhoto(line.text) : null;
+  return photo && { from: line.from, to: line.to, photo };
+}
+
+/** A photo's widget on the page, found by where its line starts. */
+const photoDom = (view: EditorView, from: number) => Array.from(view.contentDOM.querySelectorAll<HTMLElement>(".cm-note-photo")).find((dom) => view.posAtDOM(dom) === from);
+const figureOf = (dom: HTMLElement) => dom.querySelector<HTMLElement>(":scope > figure")!;
+/** The photo a widget shows, as the note has it now. */
+const photoOf = (view: EditorView, dom: HTMLElement) => photoFrom(view.state.doc, view.posAtDOM(dom));
+
+/** A photo selected: its widget given the focus, so its buttons show and the keys act on it (see photoKeys). */
+function selectPhoto(view: EditorView, from: number) {
+  const dom = photoDom(view, from);
+  if (dom) figureOf(dom).focus({ preventScroll: true });
+}
+
+/**
+ * The photo's line written anew (`photo`; null: taken out, with its line). A caption being typed (`typing`) joins the
+ * typing around it in one undo step; anything else is a step of its own.
+ */
+function rewritePhoto(view: EditorView, spot: PhotoSpot, photo: NotePhoto | null, typing = false) {
+  const { doc } = view.state;
+  if (photo) {
+    quietly(() => view.dispatch({ changes: changeTo(doc.sliceString(spot.from, spot.to), writePhoto(photo), spot.from), userEvent: typing ? "input.type.caption" : "input", annotations: typing ? [] : isolateHistory.of("full") }));
+    return;
+  }
+  const [from, to] = spot.to < doc.length ? [spot.from, spot.to + 1] : [Math.max(0, spot.from - 1), spot.to];
+  quietly(() => view.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: "delete", annotations: isolateHistory.of("full") }));
+  view.focus();
+}
+
+/** The caption being written, in each editor: its photo's line start, and its field. */
+const openCaptions = new WeakMap<EditorView, { from: number; area: HTMLTextAreaElement }>();
+
+/** A caption as it reads; none: nothing under the photo. */
+function fillCaption(caption: HTMLElement, text: string) {
+  caption.hidden = !text;
+  caption.replaceChildren(...(text ? markupDom(parseMarkup(text)) : []));
+}
+
+/** Writing a photo's caption: a field under it, the caret at `caret` (its end by default). */
+function openCaption(view: EditorView, from: number, caret?: number) {
+  const spot = photoFrom(view.state.doc, from);
+  const dom = spot && photoDom(view, from);
+  if (!spot || !dom) return;
+  const caption = dom.querySelector<HTMLElement>("figcaption")!;
+  const area = Object.assign(document.createElement("textarea"), { className: "cm-note-caption", rows: 1, value: spot.photo.caption, placeholder: "Caption", enterKeyHint: "done" });
+  area.setAttribute("aria-label", "Photo caption");
+  caption.hidden = false;
+  caption.replaceChildren(area);
+  openCaptions.set(view, { from, area });
+  fitArea(area);
+  captionEvents(view, area);
+  area.focus();
+  area.setSelectionRange(caret ?? area.value.length, caret ?? area.value.length);
+}
+
+/** The photo whose caption the field is. */
+const captionSpot = (view: EditorView, area: HTMLElement) => {
+  const dom = area.closest<HTMLElement>(".cm-note-photo");
+  return dom && photoOf(view, dom);
+};
+
+/** What is typed in the caption put in the photo's line. Not taken (the note would be too long), the field goes back to it. */
+function writeCaption(view: EditorView, area: HTMLTextAreaElement, step = false) {
+  const spot = captionSpot(view, area);
+  if (!spot) return;
+  rewritePhoto(view, spot, { ...spot.photo, caption: area.value }, !step);
+  const now = photoFrom(view.state.doc, spot.from)?.photo.caption;
+  if (now !== undefined && now !== cleanCell(area.value)) area.value = now;
+}
+
+/**
+ * A caption's field: what is typed goes into the note at once. Enter, or ↓ at its end: to the line after the photo; ↑ at
+ * its start: back to the photo. Ctrl+B / I / U mark, Ctrl+Z / Y undo and redo the note, Escape stops writing.
+ */
+function captionEvents(view: EditorView, area: HTMLTextAreaElement) {
+  area.addEventListener("input", () => {
+    if (area.value.includes("\n")) {
+      const at = area.selectionStart;
+      area.value = area.value.replace(/\n/g, " ");
+      area.setSelectionRange(at, at);
+    }
+    fitArea(area);
+    writeCaption(view, area);
+  });
+  area.addEventListener("beforeinput", (e) => {
+    if (e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") return;
+    e.preventDefault();
+    area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  area.addEventListener("keydown", (e) => {
+    const spot = captionSpot(view, area);
+    if (!spot || e.isComposing) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    const plain = !mod && !e.altKey && !e.shiftKey;
+    const atStart = area.selectionStart === 0 && area.selectionEnd === 0;
+    const atEnd = area.selectionStart === area.value.length && area.selectionEnd === area.value.length;
+    if (e.key === "Escape") runScopeHandlers(view, e, "editor");
+    else if (mod && !e.altKey && key === "z") quietly(() => (e.shiftKey ? redo : undo)(view));
+    else if (mod && !e.altKey && key === "y") quietly(() => redo(view));
+    else if (mod && !e.altKey && !e.shiftKey && CELL_MARKS[key]) {
+      const marked = toggleMarker(area.value, area.selectionStart, area.selectionEnd, CELL_MARKS[key]);
+      area.value = marked.text;
+      area.setSelectionRange(marked.start, marked.end);
+      writeCaption(view, area, true);
+    } else if ((e.key === "Enter" && plain) || (e.key === "ArrowDown" && plain && atEnd)) leaveTable(view, spot, true);
+    else if (e.key === "ArrowUp" && plain && atStart) selectPhoto(view, spot.from);
+    else return;
+    e.preventDefault();
+  });
+  area.addEventListener("blur", () => {
+    // Taken away as its photo was drawn again: it is opened again (see photosKept).
+    if (redrawing || !area.isConnected) return;
+    if (openCaptions.get(view)?.area === area) openCaptions.delete(view);
+    setTimeout(() => {
+      const caption = area.closest<HTMLElement>("figcaption");
+      if (!caption || document.activeElement === area) return;
+      fillCaption(caption, captionSpot(view, area)?.photo.caption ?? cleanCell(area.value));
+    });
+  });
+}
+
+/**
+ * The keys on a selected photo: Delete or Backspace takes it out; Enter, ↓ or → go to the line after it, ↑ or ← to the
+ * line before; Ctrl+Z / Y undo and redo the note; Escape stops writing.
+ */
+function photoKeys(view: EditorView, dom: HTMLElement, e: KeyboardEvent) {
+  const spot = photoOf(view, dom);
+  if (!spot || e.target !== figureOf(dom) || e.isComposing) return;
+  const mod = e.ctrlKey || e.metaKey;
+  const plain = !mod && !e.altKey && !e.shiftKey;
+  if (e.key === "Escape") runScopeHandlers(view, e, "editor");
+  else if ((e.key === "Delete" || e.key === "Backspace") && plain) rewritePhoto(view, spot, null);
+  else if ((e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowRight") && plain) leaveTable(view, spot, true);
+  else if ((e.key === "ArrowUp" || e.key === "ArrowLeft") && plain) leaveTable(view, spot, false);
+  else if (mod && !e.altKey && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
+    quietly(() => (e.key.toLowerCase() === "z" && !e.shiftKey ? undo : redo)(view));
+    if (photoFrom(view.state.doc, spot.from)) selectPhoto(view, spot.from);
+    else view.focus();
+  } else return;
+  e.preventDefault();
+}
+
+/** The buttons over a selected photo: where it stands, how the text goes round it, its caption, taking it out. */
+const PHOTO_BUTTONS: { name: string; title: string; change?: (photo: NotePhoto) => NotePhoto; pressed?: (photo: NotePhoto) => boolean; disabled?: (photo: NotePhoto) => boolean; run?: (view: EditorView, spot: PhotoSpot) => void }[] = [
+  { name: "Left", title: "Puts it on the left", change: (photo) => ({ ...photo, place: "left" }), pressed: (photo) => photo.place === "left" },
+  { name: "Centre", title: "Puts it in the centre, the text above and below it", change: (photo) => ({ ...photo, place: "center", wrap: "apart" }), pressed: (photo) => photo.place === "center", disabled: (photo) => photo.wrap === "around" },
+  { name: "Right", title: "Puts it on the right", change: (photo) => ({ ...photo, place: "right" }), pressed: (photo) => photo.place === "right" },
+  { name: "Text around", title: "The text runs down beside it", change: (photo) => ({ ...photo, wrap: "around", place: photo.place === "center" ? "left" : photo.place }), pressed: (photo) => photo.wrap === "around" },
+  { name: "Above and below", title: "On lines of its own, the text above and below it", change: (photo) => ({ ...photo, wrap: "apart" }), pressed: (photo) => photo.wrap === "apart" },
+  { name: "Caption", title: "Writes a caption under it", run: (view, spot) => openCaption(view, spot.from) },
+  { name: "Delete", title: "Takes the photo out of the note", run: (view, spot) => rewritePhoto(view, spot, null) },
+];
+
+/** A photo's buttons, shown while it is selected (or its caption written): first the handle that moves it. */
+function photoBar(view: EditorView, dom: HTMLElement) {
+  const bar = document.createElement("div");
+  bar.className = "cm-note-photo-bar";
+  const move = Object.assign(document.createElement("button"), { type: "button", tabIndex: -1, className: "cm-note-photo-move", title: "Drag to move it in the note" });
+  move.setAttribute("aria-label", "Move the photo");
+  move.dataset.photoMove = "";
+  move.append(moveIcon());
+  bar.append(
+    move,
+    ...PHOTO_BUTTONS.map(({ name, title, change, run }) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", tabIndex: -1, className: "btn-quiet font-pixel text-[8px]", textContent: name, title });
+      button.dataset.photoButton = name;
+      button.addEventListener("click", () => {
+        const spot = photoOf(view, dom);
+        if (!spot) return;
+        if (run) return run(view, spot);
+        if (change) rewritePhoto(view, spot, change(spot.photo));
+        figureOf(dom).focus({ preventScroll: true });
+      });
+      return button;
+    }),
+  );
+  return bar;
+}
+
+/**
+ * The size handle at a selected photo's bottom corner, dragged: the photo as wide as the pointer makes it (from its other
+ * side; a photo in the centre grows both ways), between PHOTO_WIDTHS, written into the note when it is let go.
+ */
+function resizePhoto(view: EditorView, dom: HTMLElement, handle: HTMLElement, down: PointerEvent) {
+  const spot = photoOf(view, dom);
+  if (!spot) return;
+  const figure = figureOf(dom);
+  const box = figure.getBoundingClientRect();
+  const note = view.contentDOM.clientWidth || 1;
+  let width = spot.photo.width;
+  const onMove = (e: PointerEvent) => {
+    const { place } = spot.photo;
+    const across = place === "right" ? box.right - e.clientX : place === "center" ? 2 * Math.abs(e.clientX - (box.left + box.width / 2)) : e.clientX - box.left;
+    width = Math.min(100, Math.max(10, Math.round((across / note) * 100)));
+    figure.style.width = `${width}%`;
+    view.requestMeasure();
+  };
+  const onUp = () => {
+    handle.removeEventListener("pointermove", onMove);
+    handle.removeEventListener("pointerup", onUp);
+    handle.removeEventListener("pointercancel", onUp);
+    const now = photoOf(view, dom);
+    if (now && width !== now.photo.width) rewritePhoto(view, now, { ...now.photo, width });
+    figure.focus({ preventScroll: true });
+  };
+  handle.setPointerCapture(down.pointerId);
+  handle.addEventListener("pointermove", onMove);
+  handle.addEventListener("pointerup", onUp);
+  handle.addEventListener("pointercancel", onUp);
+}
+
+/** The move handle dragged: the photo goes before or after the note's line under the pointer, where a blue line shows. */
+function movePhoto(view: EditorView, dom: HTMLElement, handle: HTMLElement, down: PointerEvent) {
+  const start = { x: down.clientX, y: down.clientY };
+  let dragging = false;
+  let target: number | null = null;
+  const line = Object.assign(document.createElement("div"), { className: "cm-note-drop-line" });
+  const scroller = scrollerOf(view.dom);
+  let pointer = start;
+  let frame = 0;
+  const scroll = () => {
+    const box = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+    const speed = pointer.y < box.top + 56 ? -12 : pointer.y > box.bottom - 56 ? 12 : 0;
+    if (speed) {
+      scroller.scrollBy(0, speed);
+      onMove({ clientX: pointer.x, clientY: pointer.y });
+    }
+    frame = requestAnimationFrame(scroll);
+  };
+  const onMove = (e: { clientX: number; clientY: number }) => {
+    pointer = { x: e.clientX, y: e.clientY };
+    if (!dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return;
+    if (!dragging) frame = requestAnimationFrame(scroll);
+    dragging = true;
+    const { doc } = view.state;
+    const block = view.lineBlockAtHeight(e.clientY - view.documentTop);
+    const isBefore = e.clientY < view.documentTop + block.top + block.height / 2;
+    target = isBefore ? doc.lineAt(block.from).number - 1 : doc.lineAt(block.to).number;
+    line.style.top = `${view.documentTop + block.top + (isBefore ? 0 : block.height) - view.dom.getBoundingClientRect().top - 1}px`;
+    view.dom.append(line);
+  };
+  const onUp = () => {
+    handle.removeEventListener("pointermove", onMove);
+    handle.removeEventListener("pointerup", onUp);
+    handle.removeEventListener("pointercancel", onUp);
+    cancelAnimationFrame(frame);
+    line.remove();
+    const spot = photoOf(view, dom);
+    if (!spot) return;
+    if (!dragging || target === null) return figureOf(dom).focus({ preventScroll: true });
+    const text = view.state.doc.toString();
+    const moved = placeLine(text, spot.from, target);
+    if (moved.text !== text) replaceNote(view, moved.text);
+    selectPhoto(view, moved.from);
+  };
+  handle.setPointerCapture(down.pointerId);
+  handle.addEventListener("pointermove", onMove);
+  handle.addEventListener("pointerup", onUp);
+  handle.addEventListener("pointercancel", onUp);
+}
+
+/**
+ * A photo in the note, as it will read: a block of its own, or (the text around it) a block no height at all whose
+ * photo floats, so the note's next lines run down beside it. A tap selects it: its buttons show over its top edge (see
+ * PHOTO_BUTTONS), a handle at its bottom corner sizes it, and a tap on its caption writes it. CodeMirror leaves what
+ * happens in it alone; each change goes into the photo's line.
+ */
+class PhotoWidget extends WidgetType {
+  constructor(readonly photo: NotePhoto) {
+    super();
+  }
+  eq(other: PhotoWidget) {
+    return writePhoto(other.photo) === writePhoto(this.photo);
+  }
+  toDOM(view: EditorView) {
+    const dom = document.createElement("div");
+    dom.dataset.photo = this.photo.id;
+    const figure = document.createElement("figure");
+    figure.tabIndex = -1;
+    const frame = document.createElement("div");
+    frame.className = "note-photo-frame";
+    const img = Object.assign(document.createElement("img"), { draggable: false });
+    frame.append(img);
+    const size = Object.assign(document.createElement("button"), { type: "button", tabIndex: -1, className: "cm-note-photo-size", title: "Drag to make it bigger or smaller" });
+    size.setAttribute("aria-label", "Photo size");
+    size.dataset.photoSize = "";
+    figure.append(frame, document.createElement("figcaption"), photoBar(view, dom), size);
+    dom.append(figure);
+    photoUrl(this.photo.id).then(
+      (url) => {
+        img.addEventListener("load", () => view.requestMeasure(), { once: true });
+        img.src = url;
+      },
+      () => frame.replaceChildren(Object.assign(document.createElement("span"), { className: "note-photo-missing", textContent: "Photo not loaded" })),
+    );
+    figure.addEventListener("keydown", (e) => photoKeys(view, dom, e));
+    dom.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const target = e.target as HTMLElement;
+      const sizer = target.closest<HTMLElement>("[data-photo-size]");
+      const mover = target.closest<HTMLElement>("[data-photo-move]");
+      if (!sizer && !mover) return;
+      e.preventDefault();
+      if (sizer) resizePhoto(view, dom, sizer, e);
+      else if (mover) movePhoto(view, dom, mover, e);
+    });
+    // Its buttons keep the focus where it is (on the photo, or its caption).
+    dom.addEventListener("mousedown", (e) => {
+      if ((e.target as HTMLElement).closest("button")) e.preventDefault();
+    });
+    dom.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("button, textarea")) return;
+      if (target.closest("figcaption")) return openCaption(view, view.posAtDOM(dom));
+      figure.focus({ preventScroll: true });
+    });
+    this.updateDOM(dom);
+    return dom;
+  }
+  /** Drawn again in place: a caption being written keeps its field (and the caret); another photo is drawn anew. */
+  updateDOM(dom: HTMLElement) {
+    if (dom.dataset.photo !== this.photo.id) return false;
+    const looks = photoLooks(this.photo);
+    const figure = figureOf(dom);
+    dom.className = `cm-note-photo ${looks.className.includes("around") ? "cm-note-photo-around" : ""}`;
+    figure.className = looks.className;
+    figure.style.width = looks.width;
+    figure.style.maxWidth = looks.maxWidth;
+    figure.setAttribute("aria-label", photoAlt(this.photo.caption));
+    dom.querySelector<HTMLElement>(".note-photo-frame")!.style.aspectRatio = looks.ratio;
+    const img = dom.querySelector("img");
+    if (img) img.alt = photoAlt(this.photo.caption);
+    const caption = dom.querySelector<HTMLElement>("figcaption")!;
+    const area = caption.querySelector("textarea");
+    if (area && cleanCell(area.value) !== this.photo.caption) {
+      area.value = this.photo.caption;
+      fitArea(area);
+    } else if (!area) fillCaption(caption, this.photo.caption);
+    for (const button of dom.querySelectorAll<HTMLButtonElement>("[data-photo-button]")) {
+      const spec = PHOTO_BUTTONS.find((b) => b.name === button.dataset.photoButton);
+      if (spec?.pressed) button.setAttribute("aria-pressed", String(spec.pressed(this.photo)));
+      button.disabled = Boolean(spec?.disabled?.(this.photo));
+    }
+    return true;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** The photos among the lines from `from` to `to`: their widgets, each over its whole line. */
+function photosIn(doc: Text, from: number, to: number) {
+  const out: Range<Decoration>[] = [];
+  for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
+    const line = doc.line(n);
+    const photo = readPhoto(line.text);
+    if (photo) out.push(Decoration.replace({ block: true, widget: new PhotoWidget(photo) }).range(line.from, line.to));
+  }
+  return out;
+}
+
+/** The note's photos, each drawn in place of its line (a field, as tables are); a change reads again only the lines it touched. The caret steps over a photo. */
+const photos = StateField.define<DecorationSet>({
+  create: (state) => Decoration.set(photosIn(state.doc, 0, state.doc.length)),
+  update(set, tr) {
+    if (!tr.docChanged) return set;
+    set = set.map(tr.changes);
+    let from = tr.newDoc.length;
+    let to = 0;
+    tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      from = Math.min(from, fromB);
+      to = Math.max(to, toB);
+    });
+    if (from > to) return set;
+    const first = tr.newDoc.lineAt(from).from;
+    const last = tr.newDoc.lineAt(to).to;
+    return set.update({ filterFrom: first, filterTo: last, filter: () => false, add: photosIn(tr.newDoc, first, last) });
+  },
+  provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))],
+});
+
+/** The photo a position is at (its line's start or end); null where there is none. */
+function photoAt(state: EditorState, at: number): PhotoSpot | null {
+  let from: number | null = null;
+  state.field(photos).between(at, at, (start) => void (from = start));
+  return from === null ? null : photoFrom(state.doc, from);
+}
+
+/**
+ * A caption being written, kept: its photo drawn again, it is opened again where it was. And the caret, come to rest on a
+ * photo (↑ / ↓ from beside it, a click at its edge): the photo is selected instead, or under a photo that ends the note,
+ * a new line.
+ */
+const photosKept = EditorView.updateListener.of((update) => {
+  const { view, state } = update;
+  const open = openCaptions.get(view);
+  if (open && update.docChanged) open.from = update.changes.mapPos(open.from, -1);
+  if (open && !open.area.isConnected) {
+    const caret = open.area.selectionStart;
+    queueMicrotask(() => {
+      if (openCaptions.get(view) !== open || open.area.isConnected) return;
+      openCaptions.delete(view);
+      if (photoFrom(view.state.doc, open.from)) openCaption(view, open.from, caret);
+      else view.focus();
+    });
+    return;
+  }
+  const { main } = state.selection;
+  if (!view.hasFocus || !main.empty || !(update.selectionSet || update.docChanged || update.focusChanged)) return;
+  const spot = photoAt(state, main.head);
+  if (!spot) return;
+  queueMicrotask(() => {
+    if (!view.hasFocus || view.state.selection.main.head !== main.head || view.state.doc !== state.doc) return;
+    if (main.head === state.doc.length) view.dispatch({ changes: { from: spot.to, insert: "\n" }, selection: { anchor: spot.to + 1 }, annotations: Transaction.addToHistory.of(false) });
+    else selectPhoto(view, spot.from);
+  });
+});
+
+/** ↓ / ↑ from the line just above or below a photo: the photo selected (not while a long line still wraps on). */
+const intoPhoto =
+  (down: boolean): Command =>
+  (view) => {
+    const { state } = view;
+    const { main } = state.selection;
+    if (!main.empty) return false;
+    const line = state.doc.lineAt(main.head);
+    const next = line.number + (down ? 1 : -1);
+    if (next < 1 || next > state.doc.lines || !isPhotoLine(state.doc.line(next).text)) return false;
+    const moved = view.moveVertically(main, down).head;
+    if (moved !== main.head && moved >= line.from && moved <= line.to) return false;
+    selectPhoto(view, state.doc.line(next).from);
+    return true;
+  };
+
+/**
+ * Backspace at the start of the line after a photo (`back`), or Delete at the end of the line before one: an empty line
+ * goes, any other line stays and the photo is selected (a second press takes it out). A photo isn't taken out by mistake.
+ */
+const besidePhoto =
+  (back: boolean): Command =>
+  (view) => {
+    const { state } = view;
+    const { main } = state.selection;
+    const line = state.doc.lineAt(main.head);
+    const next = line.number + (back ? -1 : 1);
+    if (!main.empty || main.head !== (back ? line.from : line.to) || next < 1 || next > state.doc.lines || !isPhotoLine(state.doc.line(next).text)) return false;
+    if (!line.text && (back ? line.number < state.doc.lines : line.number > 1)) {
+      const changes = back ? { from: line.from, to: line.to + 1 } : { from: line.from - 1, to: line.to };
+      view.dispatch({ changes, selection: { anchor: changes.from }, userEvent: "delete" });
+      return true;
+    }
+    selectPhoto(view, state.doc.line(next).from);
+    return true;
+  };
+
+/**
+ * A photo floating at the end of the note hangs below its last line: the editor gets that much room under it, so the
+ * photo doesn't cover what comes after the note.
+ */
+const photoRoom = ViewPlugin.fromClass(
+  class {
+    constructor(readonly view: EditorView) {
+      this.measure();
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.geometryChanged || update.viewportChanged) this.measure();
+    }
+    measure() {
+      this.view.requestMeasure({
+        key: this,
+        read: (view) => {
+          const bottom = view.contentDOM.getBoundingClientRect().bottom;
+          let low = bottom;
+          for (const figure of view.contentDOM.querySelectorAll(".cm-note-photo-around > figure")) low = Math.max(low, figure.getBoundingClientRect().bottom);
+          return Math.ceil(low - bottom);
+        },
+        write: (room, view) => void (view.dom.style.paddingBottom = room > 0 ? `${room + 8}px` : ""),
+      });
+    }
+  },
+);
+
+/** The image files among what is pasted or dropped. */
+function imagesOf(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  const files = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
+  if (files.length) return files;
+  return Array.from(data.items)
+    .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file));
+}
+
+/** Photos pasted or dropped in: put in by `add` (false: not here, so they're left to the browser). Words pasted stay words. */
+const photoEvents = (add: (view: EditorView, files: File[]) => boolean) =>
+  EditorView.domEventHandlers({
+    paste(e, view) {
+      const files = imagesOf(e.clipboardData);
+      if (!files.length || !add(view, files)) return false;
+      e.preventDefault();
+      return true;
+    },
+    dragover(e) {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+      return false;
+    },
+    drop(e, view) {
+      const files = imagesOf(e.dataTransfer);
+      if (!files.length) return false;
+      const at = view.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (at !== null) view.dispatch({ selection: { anchor: at } });
+      if (!add(view, files)) return false;
+      e.preventDefault();
+      return true;
+    },
+  });
+
+/**
+ * A photo's line put in after the caret's line (in its place, if it is empty; after the table whose cell, or the photo
+ * whose caption, is written in), with a line under it; the caret goes there. False: the note would be too long.
+ */
+function putPhotoLine(view: EditorView, text: string): boolean {
+  const { doc } = view.state;
+  const cell = openCells.get(view);
+  const caption = openCaptions.get(view);
+  const spot = (cell && tableFrom(doc, cell.from)) || (caption && photoFrom(doc, caption.from)) || null;
+  const line = doc.lineAt(spot ? spot.to : view.state.selection.main.head);
+  const inPlace = !spot && !line.text.trim();
+  const last = line.number === doc.lines;
+  const insert = (inPlace ? "" : "\n") + text + (last ? "\n" : "");
+  const from = inPlace ? line.from : line.to;
+  view.dispatch({ changes: { from, to: line.to, insert }, selection: { anchor: from + insert.length + (last ? 0 : 1) }, scrollIntoView: true, userEvent: "input", annotations: isolateHistory.of("full") });
+  view.focus();
+  return view.state.doc !== doc;
+}
+
 // The page's own font, size and line height; no frame, no padding of its own.
 const looks = EditorView.theme({
   "&": { fontFamily: "inherit" },
@@ -1009,12 +1569,42 @@ const looks = EditorView.theme({
  * NoteEditor's field (see there): a CodeMirror editor, loaded only when a note is first written in. The note reads as it
  * will look while it is written; only the line being written on (and the markup the caret is in) shows its marks.
  */
-export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, className = "", label = "Task note", bare = false, onSelect, aligner, tableMaker, ruleMaker, hint = "Note. * or - starts a list", autoFocus = false, maxLength = MAX_LENGTH }: NoteEditorProps) {
+export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, className = "", label = "Task note", bare = false, onSelect, aligner, tableMaker, ruleMaker, photoMaker, owner, hint = "Note. * or - starts a list", autoFocus = false, maxLength = MAX_LENGTH }: NoteEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const stop = useRef(false);
-  const latest = useRef({ onChange, onDone, onFocus, onSelect });
-  latest.current = { onChange, onDone, onFocus, onSelect };
+  const picker = useRef<HTMLInputElement>(null);
+  // The device's photo picker is open: the editor losing the focus to it isn't leaving.
+  const picking = useRef(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const { mutate: sendPhoto } = useChange("photoAdd");
+  const latest = useRef({ onChange, onDone, onFocus, onSelect, owner, sendPhoto });
+  latest.current = { onChange, onDone, onFocus, onSelect, owner, sendPhoto };
+
+  /** Photos put in after the caret's line, one by one: shrunk and kept on the device, shown at once, sent in their turn. */
+  async function addPhotos(editor: EditorView, files: File[]) {
+    const owner = latest.current.owner;
+    if (!owner) return;
+    setPhotoError(null);
+    for (const file of files) {
+      let kept: Awaited<ReturnType<typeof keepNewPhoto>>;
+      try {
+        kept = await keepNewPhoto(file);
+      } catch (error) {
+        setPhotoError(error instanceof PhotoError ? error.message : "Couldn't put that photo in");
+        continue;
+      }
+      // The note was closed meanwhile.
+      if (!editor.dom.isConnected) return;
+      if (!putPhotoLine(editor, writePhoto(newPhoto(kept.id, kept.w, kept.h)))) {
+        setPhotoError("The note is too long for another photo");
+        return;
+      }
+      latest.current.sendPhoto({ id: kept.id, owner });
+    }
+  }
+  const addPhotosRef = useRef(addPhotos);
+  addPhotosRef.current = addPhotos;
 
   useLayoutEffect(() => {
     // Taken away while written in, it loses the focus: that isn't leaving it (nothing to save, no one to tell).
@@ -1035,10 +1625,10 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
             { key: "Mod-b", run: markWith("**") },
             { key: "Mod-i", run: markWith("*") },
             { key: "Mod-u", run: markWith("__") },
-            { key: "ArrowDown", run: intoTable(true) },
-            { key: "ArrowUp", run: intoTable(false) },
-            { key: "Backspace", run: besideTable(true) },
-            { key: "Delete", run: besideTable(false) },
+            { key: "ArrowDown", run: (view) => intoTable(true)(view) || intoPhoto(true)(view) },
+            { key: "ArrowUp", run: (view) => intoTable(false)(view) || intoPhoto(false)(view) },
+            { key: "Backspace", run: (view) => besideTable(true)(view) || besidePhoto(true)(view) },
+            { key: "Delete", run: (view) => besideTable(false)(view) || besidePhoto(false)(view) },
             {
               key: "Escape",
               run: (view) => {
@@ -1067,6 +1657,14 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
           livePreview,
           tables,
           cellsKept,
+          photos,
+          photosKept,
+          photoRoom,
+          photoEvents((view, files) => {
+            if (!latest.current.owner) return false;
+            void addPhotosRef.current(view, files);
+            return true;
+          }),
           looks,
         ],
       }),
@@ -1077,7 +1675,7 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
     const isInside = (e: FocusEvent) => editor.dom.contains(e.relatedTarget as Node | null);
     const onFocusIn = (e: FocusEvent) => !isInside(e) && latest.current.onFocus?.();
     const onFocusOut = (e: FocusEvent) => {
-      if (isGone || redrawing || isInside(e) || !(e.target as Node).isConnected) return;
+      if (isGone || redrawing || picking.current || isInside(e) || !(e.target as Node).isConnected) return;
       if (host.current) host.current.style.marginBottom = "";
       latest.current.onDone(stop.current);
       stop.current = false;
@@ -1102,12 +1700,42 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
     // In a table (a cell written in, or cells selected): a table isn't aligned, and no line is being written on.
     const { from, to: end } = editor.state.selection.main;
     if (picks.get(editor)?.dom === document.activeElement || openCells.get(editor)?.area === document.activeElement) return from;
+    // A photo selected, or its caption written: a photo has its own place.
+    if (document.activeElement?.closest(".cm-note-photo")) return from;
     const aligned = alignLines(editor.state.doc.toString(), from, end, to);
     replaceWith(editor, aligned.text, aligned.start, aligned.end);
     return aligned.start;
   });
   useImperativeHandle(tableMaker, () => () => view.current && putTable(view.current));
   useImperativeHandle(ruleMaker, () => () => view.current && putRule(view.current));
+  // The picker opened from the click (a browser opens it only then); closed, the caret is back in the note.
+  useImperativeHandle(photoMaker, () => () => {
+    if (!picker.current) return;
+    picking.current = true;
+    // Closed without a pick where the browser doesn't say so ("cancel"): the page comes back into focus.
+    window.addEventListener("focus", () => setTimeout(() => picking.current && (picking.current = false, view.current?.focus()), 1000), { once: true });
+    picker.current.click();
+  });
+  useEffect(() => {
+    const input = picker.current;
+    if (!input) return;
+    const done = () => {
+      picking.current = false;
+      view.current?.focus();
+    };
+    const onChange = () => {
+      const files = Array.from(input.files ?? []);
+      input.value = "";
+      done();
+      if (view.current && files.length) void addPhotosRef.current(view.current, files);
+    };
+    input.addEventListener("change", onChange);
+    input.addEventListener("cancel", done);
+    return () => {
+      input.removeEventListener("change", onChange);
+      input.removeEventListener("cancel", done);
+    };
+  }, []);
 
   // A note changed from outside (not by writing in it here).
   useEffect(() => {
@@ -1140,5 +1768,15 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
     };
   }, [bare]);
 
-  return <div ref={host} className={`note-editor ${bare ? "" : "note-paper"} ${className}`} />;
+  return (
+    <>
+      <div ref={host} className={`note-editor ${bare ? "" : "note-paper"} ${className}`} />
+      {photoError && (
+        <p className="text-xs text-red-600" role="alert">
+          {photoError}
+        </p>
+      )}
+      {owner && <input ref={picker} type="file" accept="image/*" multiple hidden aria-hidden tabIndex={-1} />}
+    </>
+  );
 }

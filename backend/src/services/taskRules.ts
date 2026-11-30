@@ -83,6 +83,7 @@ export function taskPatchData(task: Current, input: TaskPatch, today: string): P
     data.pointsToSubtasks = input.pointsToSubtasks;
   }
   if (input.hideInStats !== undefined) data.hideInStats = input.hideInStats;
+  if (input.asksRating !== undefined) data.asksRating = input.asksRating;
 
   // A task without a list lives in Today or in Week, so it can't leave the last of them.
   const inNoList = !task.parentId && !task.listId;

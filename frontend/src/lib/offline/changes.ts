@@ -6,6 +6,7 @@ import { refuse, type RefusedChange } from "../refusal";
 import { getServerStatus, reportFailure } from "../serverStatus";
 import type { Change, Saved, Spec, Specs } from "./changeSpec";
 import { noteSpecs, type NoteChangeVars } from "./noteChanges";
+import { photoSpecs, type PhotoChangeVars } from "./photoChanges";
 import { taskSpecs, taskTitle, type TaskChangeVars } from "./taskChanges";
 
 /*
@@ -14,17 +15,17 @@ import { taskSpecs, taskTitle, type TaskChangeVars } from "./taskChanges";
  * survives closing the app. When the server can be reached again it is sent; a send the connection lost is sent
  * again, which the server takes as the same change (ids made here, "make it so" requests). Everything a change
  * needs is decided when it is made and kept in its variables, the day and moment included (`when`): registered
- * here by key (the kinds are in ./taskChanges and ./noteChanges) rather than written in the hooks, so a change
+ * here by key (the kinds are in ./taskChanges, ./noteChanges and ./photoChanges) rather than written in the hooks, so a change
  * read back from IndexedDB still knows how to send itself.
  */
 
 export const CHANGES_SCOPE = "changes";
 
 /** What each kind of change carries, by its name. */
-export type ChangeVars = TaskChangeVars & NoteChangeVars;
+export type ChangeVars = TaskChangeVars & NoteChangeVars & PhotoChangeVars;
 export type ChangeKind = keyof ChangeVars;
 
-const specs: Specs<ChangeVars> = { ...taskSpecs, ...noteSpecs };
+const specs: Specs<ChangeVars> = { ...taskSpecs, ...noteSpecs, ...photoSpecs };
 
 /** The mutation key of a kind of change, which the hooks name it by. */
 export const changeKey = <K extends ChangeKind>(kind: K) => ["change", kind] as const;

@@ -8,7 +8,7 @@ import { useOpenBreakdown } from "../../hooks/breakdown";
 import { useGoals, useTags } from "../../hooks/labels";
 import { useLists } from "../../hooks/lists";
 import { useMoveRound, usePlaceInWeek, useSetToday, useSetWeek, useUpdateTask } from "../../hooks/tasks";
-import { usePointsOff, useReminders } from "../../hooks/useAuth";
+import { usePointsOff, useRatingsOn, useReminders } from "../../hooks/useAuth";
 import { localDate } from "../../lib/clock";
 import { formatDay } from "../../lib/dates";
 import { plainFirstLine } from "../../lib/markup";
@@ -121,7 +121,8 @@ function Doing({ node }: { node: TaskTreeNode }) {
   const pointsPlaceholder = String(isSubtask ? (node.points === null ? node.value : "") : (list?.defaultPoints ?? (node.points === null ? node.value : "")));
   const [points, setPoints] = useState(node.points === null ? "" : String(node.points));
   useEffect(() => setPoints(node.points === null ? "" : String(node.points)), [node.points]);
-  const save = (changes: { points?: number | null; isPersistent?: boolean; pointsToSubtasks?: boolean; hideInStats?: boolean }) =>
+  const ratingsOn = useRatingsOn();
+  const save = (changes: { points?: number | null; isPersistent?: boolean; pointsToSubtasks?: boolean; hideInStats?: boolean; asksRating?: boolean }) =>
     update.mutate({ id: node.id, changes });
 
   function savePoints() {
@@ -188,6 +189,13 @@ function Doing({ node }: { node: TaskTreeNode }) {
         <label className={CHECK_ROW} data-menu-part="in-stats" title="In the Habits box on the Stats page, and in Consistency.">
           <PixelCheckbox small checked={!node.hideInStats} onChange={(e) => save({ hideInStats: !e.target.checked })} />
           Show in Stats
+        </label>
+      )}
+      {/* Only with the setting on (the user page's Settings): each press then asks how bad, 1–10. */}
+      {node.isPersistent && ratingsOn && (
+        <label className={CHECK_ROW} data-menu-part="asks-rating" title="After each press, a 1–10 pops up (1 = least). Its presses are listed on its page.">
+          <PixelCheckbox small checked={Boolean(node.asksRating)} onChange={(e) => save({ asksRating: e.target.checked })} />
+          Ask for 1–10 on each press
         </label>
       )}
       {/* What it earns or costs; none of it while the points system is off. */}

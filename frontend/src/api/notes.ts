@@ -1,6 +1,7 @@
 import type { Note, NoteFolder } from "../types";
 import type { When } from "../lib/clock";
 import { openNote, sealNote } from "../lib/noteCrypto";
+import { photoIdsIn } from "../lib/noteText";
 import { deviceKey } from "../lib/notesKey";
 import { api } from "./client";
 
@@ -31,10 +32,14 @@ export interface NotesAnswer {
 /** As the server keeps them: while the notes are encrypted, their words are sealed (lib/noteSync opens them). */
 export const listNotes = (since?: string) => api<NotesAnswer>(since ? `/notes?since=${encodeURIComponent(since)}` : "/notes");
 
-/** A note's words sealed with this device's notes key, while it has one (lib/noteCrypto); as they are otherwise. */
-async function sealed<T extends NoteChanges>(body: T): Promise<T> {
+/**
+ * A note's words sealed with this device's notes key, while it has one (lib/noteCrypto); as they are otherwise. With
+ * its text comes which photos it holds now, so the server keeps those and lets the others go (see lib/photos).
+ */
+async function sealed<T extends NoteChanges>(body: T): Promise<T & { photoIds?: string[] }> {
   const kept = await deviceKey();
-  return kept ? sealNote(kept.key, body) : body;
+  const photos = body.text === undefined ? {} : { photoIds: photoIdsIn(body.text) };
+  return { ...(kept ? await sealNote(kept.key, body) : body), ...photos };
 }
 /** The note the server answers with, readable. */
 async function opened(note: Note): Promise<Note> {

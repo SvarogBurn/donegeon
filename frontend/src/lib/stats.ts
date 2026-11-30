@@ -24,7 +24,7 @@ export interface StatTask {
   /** It, or a task above it, is persistent (done again and again). */
   isPersistent: boolean;
   /** Persistent itself, not only under a persistent task: a habit, with its schedule (`every` null = none), and whether it is switched off for the Stats page. */
-  habit: { every: number | null; unit: RepeatUnit; hidden: boolean } | null;
+  habit: { every: number | null; unit: RepeatUnit; hidden: boolean; rated?: boolean } | null;
   /** The moment it was written down, for the time of day. */
   createdAt: Date;
   /** The day it was written down, in the user's calendar. */
@@ -46,6 +46,8 @@ export interface Completion {
   at: Date | null;
   /** A press of a persistent task, not a tick. */
   isPress: boolean;
+  /** A press's rating 1–10, on a task that asks for one; null or missing = none. */
+  rating?: number | null;
 }
 
 export type RangeKey = "all" | "7" | "30" | "90" | "365";
@@ -96,7 +98,7 @@ export function collectStats(rows: StatRow[], lists: List[]): { tasks: StatTask[
       deadlineDate: node.deadlineDate,
       deadlineKind: ownKind ?? above?.deadlineKind ?? null,
       isPersistent,
-      habit: node.isPersistent ? { every: node.repeatEvery ?? null, unit: node.repeatUnit, hidden: node.hideInStats ?? false } : null,
+      habit: node.isPersistent ? { every: node.repeatEvery ?? null, unit: node.repeatUnit, hidden: node.hideInStats ?? false, rated: node.asksRating ?? false } : null,
       createdAt,
       createdOn: node.startDate ?? localDay(createdAt),
       completedOn,
@@ -108,7 +110,7 @@ export function collectStats(rows: StatRow[], lists: List[]): { tasks: StatTask[
     const done = isReward ? rewards : completions;
     if (completedOn) done.push({ day: completedOn, task, at: node.completedAt ? new Date(node.completedAt) : null, isPress: false });
     node.roundTicks?.forEach(({ day, at }) => done.push({ day, task, at: new Date(at), isPress: false }));
-    node.pressDays.forEach((day, i) => done.push({ day, task, at: node.pressTimes[i] ? new Date(node.pressTimes[i]) : null, isPress: true }));
+    node.pressDays.forEach((day, i) => done.push({ day, task, at: node.pressTimes[i] ? new Date(node.pressTimes[i]) : null, isPress: true, rating: node.pressRatings?.[i] ?? null }));
     for (const child of childrenOf.get(node.id) ?? []) visit(child, root, task, insideFinished || node.isComplete, isReward);
   };
   for (const root of rows) {

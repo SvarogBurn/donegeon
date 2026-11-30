@@ -24,6 +24,10 @@ export interface NoteEditorProps {
   tableMaker?: Ref<() => void>;
   /** Given a way to put a break line in after the caret's line. */
   ruleMaker?: Ref<() => void>;
+  /** Given a way to pick photos (the device's own picker) and put them in after the caret's line. */
+  photoMaker?: Ref<() => void>;
+  /** The note or task the note is ("note:<id>", "task:<id>"): photos can be put in it (pasted, dropped or picked). */
+  owner?: string;
   /** Shown while it is empty. */
   hint?: string;
   /** Written in at once, the caret at the end. */
@@ -51,7 +55,8 @@ else setTimeout(() => void loadEditor(), 2000);
  * markup are shown, and their marks only on the line being written on (markup's, only around the caret). Enter makes
  * a new line, and on a list item ("* ", "- ", "1. ") the next item; Enter on an empty item ends the list. Tab /
  * Shift+Tab move an item a level in or out. Ctrl+B / I / U put markup around the selection as in a title; Ctrl+Z
- * undoes. A table ("| a | b |" lines) is a grid written in cell by cell, never its pipes. Leaving the field saves it; Escape saves and stops. Not a task editor, so ↑ / ↓ between titles step over it.
+ * undoes. A table ("| a | b |" lines) is a grid written in cell by cell, never its pipes. A photo (pasted, dropped or
+ * picked) shows as it will read, its place, size and caption set on it. Leaving the field saves it; Escape saves and stops. Not a task editor, so ↑ / ↓ between titles step over it.
  */
 export function NoteEditor(props: NoteEditorProps) {
   // Already fetched: shown at once (through lazy() it would wait a moment, and keys typed in it would be lost). Kept

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { userId } from "../middleware/requireAuth.js";
 import { id } from "../schemas/common.js";
-import { isDoneForNow, pressDaysOf, pressTask, undoPress } from "../services/completions.service.js";
+import { editPress, isDoneForNow, pressesOf, pressTask, undoPress } from "../services/completions.service.js";
 import { clearAnswered } from "../services/notifications.service.js";
 import { ownTask } from "../services/ownership.js";
 import { doneToday } from "../services/taskWrite.service.js";
@@ -10,10 +10,26 @@ import { doneToday } from "../services/taskWrite.service.js";
 /** The presses of a persistent task's "done it" button, under /tasks/:id/completions. */
 export const completionsRouter = Router({ mergeParams: true });
 
-// The days it was pressed on, one each press, for its page.
+// Every press, for its page: `days` (one each press, oldest first) and `presses` with their ratings and times.
 completionsRouter.get("/", async (req, res) => {
   const task = await ownTask(userId(req), (req.params as { id: string }).id);
-  res.json({ days: await pressDaysOf(task) });
+  const presses = await pressesOf(task);
+  res.json({ days: presses.map((press) => press.day), presses });
+});
+
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time is written HH:MM");
+const pressEdit = z.object({
+  rating: z.number().int().min(1, "A rating is 1 to 10").max(10, "A rating is 1 to 10").nullable().optional(),
+  startTime: clockTime.nullable().optional(),
+  endTime: clockTime.nullable().optional(),
+});
+
+// A press's rating (1–10) or start / end times set, or cleared with null.
+completionsRouter.patch("/:completionId", async (req, res) => {
+  const params = req.params as { id: string; completionId: string };
+  const changes = pressEdit.parse(req.body ?? {});
+  await editPress(await ownTask(userId(req), params.id), params.completionId, changes);
+  res.status(204).end();
 });
 
 // One press: logs it, books the points and unticks its subtasks for the next round (see pressTask).

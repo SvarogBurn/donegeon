@@ -3,7 +3,9 @@ import { Link, Navigate, useParams } from "react-router";
 import { CountdownTable } from "../components/Countdown/CountdownTable";
 import { DeadlineColors } from "../components/Countdown/DeadlineColors";
 import { DeadlineFields } from "../components/TaskTree/DeadlineFields";
+import { JacksonChip } from "../components/TaskTree/JacksonChip";
 import { Repeat } from "../components/TaskTree/TaskMenu";
+import { PressLog } from "../components/TaskTree/PressLog";
 import { RoundsBox } from "../components/TaskTree/RoundsBox";
 import { TaskForm } from "../components/TaskTree/TaskForm";
 import { NoteFrame, NoteView } from "../components/TaskTree/NoteView";
@@ -64,6 +66,12 @@ export function TaskPage() {
           <>
             <header className="card flex flex-wrap items-start justify-between gap-4">
               <h1 className="min-w-0 text-xl font-bold break-words whitespace-pre-line"><RichText text={found.node.title} /></h1>
+              {found.node.jacksonAt && !found.node.isComplete && (
+                <p className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300" data-jackson-note>
+                  <JacksonChip task={found.node} />
+                  Jackson {found.node.jacksonNote ?? "changed this"}
+                </p>
+              )}
               {canHaveDeadline && (
                 <div className="w-72 max-w-full shrink-0">
                   <DeadlineFields task={found.node} />
@@ -78,6 +86,7 @@ export function TaskPage() {
                 {isHabit ? (
                   <>
                     <RoundsBox node={found.node} />
+                    <PressLog node={found.node} />
                     <div className="card" data-task-page-repeat>
                       <Repeat node={found.node} />
                     </div>

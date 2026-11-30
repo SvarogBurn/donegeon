@@ -6,7 +6,7 @@ import * as tagsApi from "../../api/tags";
 import * as tasksApi from "../../api/tasks";
 import { COUNTDOWN, DONE, FEEDBACK_SENT, GOALS, LISTS, POINTS, PRESSURE, TAGS, TASK_DATA, TASKS } from "../../hooks/queryKeys";
 import { ME } from "../../hooks/useAuth";
-import type { Countdown, DonePage, Goal, Health, List, PointsSummary, Tag, TaskPress, TaskTreeNode, User } from "../../types";
+import type { Countdown, DonePage, Goal, Health, List, PointsSummary, PressDetail, PressEdit, Tag, TaskPress, TaskTreeNode, User } from "../../types";
 import { bigEveryIn, bigKindsIn, calmIn, celebrate, celebrateLevel, celebrateStreak, isBigMoment, isStreakMilestone, LEVEL_MS, levelKindsIn, levelReached, milestoneOffIn, MOMENT_WORDS_MS, STREAK_MILESTONE_MS, STREAK_MS, streakAfterFirst, streakOffIn } from "../bigMoment";
 import { taskDone } from "../breakReminder";
 import {
@@ -57,6 +57,8 @@ export interface TaskChangeVars {
   toggle: { id: string; done: boolean };
   press: PressChange;
   undoPress: PressChange;
+  /** A press's rating or start / end times. */
+  editPress: PressChange & { changes: PressEdit };
   /** A day: in Today on that day. */
   today: { id: string; today: boolean | string };
   week: { id: string; week: boolean };
@@ -271,6 +273,25 @@ export const taskSpecs: Specs<TaskChangeVars> = {
     refresh: TASK_DATA,
     name: (_change, title) => `taking back “done it” on ${quoted(title)}`,
     popup: true,
+  },
+  editPress: {
+    send: ({ id, completionId, changes, when }) => tasksApi.editPress(id, completionId, changes, when),
+    // The press under its row (the rating) and the list on its page, both at once.
+    show: async (queryClient, { id, completionId, changes }) => {
+      const pressesKey = [...TASKS, "presses", id];
+      await queryClient.cancelQueries({ queryKey: pressesKey, exact: true });
+      const listed = queryClient.getQueryData<{ days: string[]; presses: PressDetail[] }>(pressesKey);
+      if (listed) queryClient.setQueryData(pressesKey, { ...listed, presses: listed.presses.map((press) => (press.id === completionId ? { ...press, ...changes } : press)) });
+      const saved = await changeTrees(queryClient, (all) =>
+        mapNodes(all, (node) =>
+          node.id !== id || changes.rating === undefined ? node : { ...node, completions: node.completions.map((press) => (press.id === completionId ? { ...press, rating: changes.rating } : press)) },
+        ),
+      );
+      return listed ? [...saved, [pressesKey, listed]] : saved;
+    },
+    // Nothing but the presses changes: no points, no countdown.
+    refresh: [TASKS],
+    name: (_change, title) => `the rating on ${quoted(title)}`,
   },
   today: {
     send: ({ id, today, when }) => tasksApi.updateTask(id, { today }, when),

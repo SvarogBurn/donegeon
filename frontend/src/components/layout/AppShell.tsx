@@ -15,6 +15,7 @@ import { KeyCursor } from "../KeyCursor";
 import { NotificationPlanner } from "../Notifications/NotificationPlanner";
 import { CardPublisher } from "../People/CardPublisher";
 import { RefusalPopup } from "../RefusalPopup";
+import { RatePopup } from "../TaskTree/RatePopup";
 import { TapTips } from "../TapTips";
 import { LearnHints } from "../Tutorial/Learn";
 import { Tutorial } from "../Tutorial/Tutorial";
@@ -125,6 +126,7 @@ export function AppShell() {
       <NavBar user={user} />
       <Tutorial user={user} />
       <RefusalPopup />
+      <RatePopup />
       <BreakdownPanel />
       <TapTips />
       <KeyCursor />

@@ -16,6 +16,7 @@ import type { SearchResult } from "../../types";
 import { STAT_BOXES } from "../Stats/statBoxes";
 import { RichText } from "../RichText";
 import { plainTitle } from "../../lib/markup";
+import { stripPhotos } from "../../lib/noteText";
 
 /** How long after the last key the tasks are asked for. */
 const TYPING_PAUSE_MS = 200;
@@ -174,10 +175,11 @@ export function SiteSearch({ onPickLabel, onHide, inBar = false, autoFocus = fal
         ...lists.filter((list) => has(list.name)).map((list) => ({ key: listView(list.id), title: list.name, kind: list.kind === "reward" ? "Reward list" : "List", go: goTo("/", tile(listView(list.id))) })),
         ...goals.filter((goal) => has(goal.name)).map((goal) => ({ key: `goal:${goal.id}`, title: goal.name, kind: "Goal", hint: "Show only the tasks with this goal", go: () => onPickLabel("goalIds", goal.id) })),
         ...((notesTab && notesData?.notes) || [])
-          .filter((note) => has(note.title, note.text))
+          // A photo's line found by its caption, not by its id.
+          .filter((note) => has(note.title, stripPhotos(note.text)))
           .map((note) => ({
             key: noteView(note.id),
-            title: note.title || note.text.split("\n")[0].slice(0, 80) || "Note",
+            title: note.title || stripPhotos(note.text).split("\n")[0].slice(0, 80) || "Note",
             kind: "Note",
             go: goTo(`/notes/${note.id}`),
           })),

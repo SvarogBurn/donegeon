@@ -9,7 +9,7 @@ import { isDue, repeatLabel } from "../../lib/repeat";
 import { calendarWeeks } from "../../lib/stats";
 import type { TaskTreeNode } from "../../types";
 import { count, percent, StatFrame } from "../Stats/boxes/common";
-import { CalendarDots } from "../Stats/charts";
+import { CalendarDots, RatingLegend } from "../Stats/charts";
 
 // A year of weeks of dots, as in the Habits box; as many of them as fit.
 const CALENDAR_WEEKS = 53;
@@ -25,7 +25,8 @@ function Bar({ share }: { share: number }) {
 /** A persistent task's page has this where a big task's has its countdown: its schedule, how far this round is, how well it is kept and a year of its days. */
 export function RoundsBox({ node }: { node: TaskTreeNode }) {
   const today = localDate();
-  const { data: days = [] } = useTaskPresses(node.id);
+  const presses = useTaskPresses(node.id).data;
+  const days = presses?.days ?? [];
   const round = currentRound(node, today);
   const createdOn = node.startDate ?? localDay(new Date(node.createdAt));
   const habit = { every: node.repeatEvery, unit: node.repeatUnit, hidden: node.hideInStats };
@@ -34,6 +35,10 @@ export function RoundsBox({ node }: { node: TaskTreeNode }) {
   const share = rate && rate.done / rate.expected;
   const byDay = new Map<string, number>();
   for (const day of days) byDay.set(day, (byDay.get(day) ?? 0) + 1);
+  // As in the Habits box: a task that asks for a rating colours its days by the day's highest one.
+  const ratings = new Map<string, number>();
+  for (const { day, rating } of presses?.presses ?? []) if (rating) ratings.set(day, Math.max(rating, ratings.get(day) ?? 0));
+  const rated = Boolean(node.asksRating) || ratings.size > 0;
 
   return (
     <StatFrame title="Rounds" color="#4a86c8" aria-label="Rounds" className="min-w-0">
@@ -62,7 +67,13 @@ export function RoundsBox({ node }: { node: TaskTreeNode }) {
             {share !== null && <Bar share={share} />}
           </div>
         )}
-        <CalendarDots weeks={calendarWeeks(byDay, today, CALENDAR_WEEKS)} bare label={`${plainFirstLine(node.title)}, done per day over the last year`} />
+        <CalendarDots
+          weeks={calendarWeeks(byDay, today, CALENDAR_WEEKS)}
+          bare
+          label={rated ? `${plainFirstLine(node.title)}, each day's highest rating over the last year` : `${plainFirstLine(node.title)}, done per day over the last year`}
+          ratings={rated ? ratings : undefined}
+        />
+        {rated && <RatingLegend />}
       </div>
     </StatFrame>
   );

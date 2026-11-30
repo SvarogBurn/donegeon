@@ -12,11 +12,14 @@ const MAX_KEPT = 10_000;
 export class LoginLimit {
   private tries = new Map<string, { count: number; since: number }>();
 
+  /** `max`: the wrong tries allowed per key in WINDOW_MS (passwords MAX_TRIES; a Secret Santa link more, as a group may share one address). */
+  constructor(private max = MAX_TRIES) {}
+
   /** Minutes to wait before trying again, or 0 when a try is allowed now. */
   waitFor(key: string, now = Date.now()): number {
     const seen = this.tries.get(key);
     if (!seen || now - seen.since >= WINDOW_MS) return 0;
-    return seen.count >= MAX_TRIES ? Math.ceil((seen.since + WINDOW_MS - now) / 60_000) : 0;
+    return seen.count >= this.max ? Math.ceil((seen.since + WINDOW_MS - now) / 60_000) : 0;
   }
 
   failed(key: string, now = Date.now()) {
