@@ -3,10 +3,12 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ZodError } from "zod";
+import { databaseGate, databaseUp, DATABASE_AWAY, isDatabaseAway, markAway } from "./lib/database.js";
 import { HttpError } from "./lib/httpError.js";
 import { purgeAfterChanges } from "./lib/jobs.js";
 import { changedByMiddleware } from "./lib/changedBy.js";
 import { localDateMiddleware } from "./lib/localDate.js";
+import { santaMoveGate } from "./lib/santaMove.js";
 import { keepSessionAlive, sessions } from "./lib/sessions.js";
 import { requireAuth } from "./middleware/requireAuth.js";
 import { authRouter } from "./routes/auth.routes.js";
@@ -64,18 +66,21 @@ export function createApp() {
   app.use("/api/notes", express.json({ limit: "4mb" }));
   app.use(express.json({ limit: "100kb" }));
 
-  app.use(sessions(sessionSecret, isProd));
-  app.use(localDateMiddleware);
-  app.use(changedByMiddleware);
-  app.use(keepSessionAlive);
+  // Secret Santa run here for a while, moved to the hosted database once it is back (lib/santaMove.ts; only with its setting).
+  if (process.env.SANTA_MOVE_TO_DATABASE_URL) app.use(santaMoveGate);
+
+  // For the host's "is it up?" check and the app's, before the sessions: needs no login, and asks the database nothing
+  // unless it was found away (lib/database.ts). `database: false` makes the app keep its changes on the device meanwhile.
+  app.get("/api/health", async (_req, res) => {
+    res.json({ ok: true, database: await databaseUp() });
+  });
+  // While the database is away every other request is answered 503 at once. The sessions are read for /api only: the
+  // app's own files need no login, and a page load asked the database for the session.
+  app.use("/api", databaseGate, sessions(sessionSecret, isProd), localDateMiddleware, changedByMiddleware, keepSessionAlive);
   // A change may have deleted something: it is purged once past restoring (lib/jobs.ts; no purge runs on a clock).
   app.use("/api", purgeAfterChanges);
 
   const api = express.Router();
-  // For the host's "is it up?" check; needs no login and no database.
-  api.get("/health", (_req, res) => {
-    res.json({ ok: true });
-  });
   api.use("/auth", authRouter);
   api.use("/goals", requireAuth, goalsRouter);
   api.use("/tags", requireAuth, tagsRouter);
@@ -131,6 +136,11 @@ export function createApp() {
     } else if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       // Two requests at once making the same unique thing (a username).
       res.status(409).json({ error: "That already exists" });
+    } else if (isDatabaseAway(err)) {
+      // The app keeps the change and sends it again once the database is back (lib/database.ts).
+      markAway();
+      console.log(`${req.method} ${req.originalUrl}: the database can't be reached`);
+      res.status(503).json({ error: DATABASE_AWAY });
     } else {
       console.error(`${req.method} ${req.originalUrl} failed:`, err);
       res.status(500).json({ error: "Something went wrong" });

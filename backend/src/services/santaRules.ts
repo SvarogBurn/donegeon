@@ -3,7 +3,6 @@ import { randomBytes } from "node:crypto";
 /** Fewer than this and the draw tells everyone who has whom: with two, each simply has the other. */
 export const SANTA_MIN = 3;
 export const SANTA_MAX = 100;
-export const SANTA_GROUP_NAME_MAX = 100;
 export const SANTA_NAME_MAX = 60;
 export const SANTA_USERNAME_MAX = 30;
 export const SANTA_EMAIL_MAX = 200;

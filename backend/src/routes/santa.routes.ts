@@ -5,26 +5,21 @@ import { LoginLimit } from "../lib/loginLimit.js";
 import { prisma } from "../lib/prisma.js";
 import { userId } from "../middleware/requireAuth.js";
 import { pushToPerson } from "../services/notifications.service.js";
-import { drawPairs, sameName, SANTA_EMAIL_MAX, SANTA_GROUP_NAME_MAX, SANTA_MAX, SANTA_MIN, SANTA_NAME_MAX, SANTA_USERNAME_MAX, SANTA_WISHLIST_MAX, santaSecret } from "../services/santaRules.js";
+import { drawPairs, sameName, SANTA_EMAIL_MAX, SANTA_MAX, SANTA_MIN, SANTA_NAME_MAX, SANTA_USERNAME_MAX, SANTA_WISHLIST_MAX, santaSecret } from "../services/santaRules.js";
 
 /*
- * Secret Santa. The organizer (a logged-in user) makes a group and its members, then draws the names. A member needs no
- * account: their own link (`token`) shows them who they draw and takes what they'd like; the group's link (`code`)
- * takes a name typed and gives back that member's link. Nobody, the organizer included, is ever told who drew whom.
+ * Secret Santa. The organizer (a logged-in user) has one group, with no name of its own: its members, then the draw. A
+ * member needs no account: their own link (`token`) shows them who they draw and takes what they'd like; the group's
+ * link (`code`) takes a name typed and gives back that member's link. Nobody, the organizer included, is ever told who
+ * drew whom. (SantaGroup.name stays in the database, written empty: groups had names before.)
  */
 
-/** How many groups one account may have. */
-const MAX_GROUPS = 50;
-
-const groupName = z.string().trim().min(1, "Give the group a name").max(SANTA_GROUP_NAME_MAX, `A group's name is at most ${SANTA_GROUP_NAME_MAX} characters`);
 const memberName = z.string().trim().min(1, "Write a name").max(SANTA_NAME_MAX, `A name is at most ${SANTA_NAME_MAX} characters`);
 /** Empty = none. */
 const optional = (field: z.ZodString) => z.union([z.literal("").transform(() => null), field, z.null()]).optional();
 const username = optional(z.string().trim().max(SANTA_USERNAME_MAX, `A username is at most ${SANTA_USERNAME_MAX} characters`));
 const email = optional(z.string().trim().max(SANTA_EMAIL_MAX).email("That email address doesn't look right"));
 
-const newGroup = z.object({ name: groupName, organizerName: memberName });
-const groupPatch = z.object({ name: groupName });
 const newMember = z.object({ name: memberName, username, email });
 const memberPatch = z.object({ name: memberName.optional(), username, email });
 const wishlistInput = z.object({ wishlist: z.string().trim().max(SANTA_WISHLIST_MAX, `At most ${SANTA_WISHLIST_MAX} characters`) });
@@ -32,6 +27,9 @@ const whoInput = z.object({ name: z.string().trim().min(1, "Write your name").ma
 
 /** A name typed in, or a username, kept as typed but for the spaces around it; empty = none. */
 const trimmedOrNull = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
+
+/** The organizer's group: the newest, if an account has more from before there was one each. */
+const groupOf = (ownerId: string) => prisma.santaGroup.findFirst({ where: { ownerId }, orderBy: { createdAt: "desc" }, select: { id: true, code: true } });
 
 /** The organizer's own group, by id: anyone else's is "not found". */
 async function ownGroup(req: Request) {
@@ -52,32 +50,46 @@ async function assertNameFree(groupId: string, name: string, memberId?: string) 
 
 export const santaRouter = Router();
 
-// The user's groups, and the groups they are in by their username (their own page's link, and whom they draw once drawn).
+// The user's own group (its id and link), and the groups they are in by their username (their own page's link, whom they
+// draw once drawn, and who organizes it).
 santaRouter.get("/", async (req, res) => {
   const me = await prisma.user.findUnique({ where: { id: userId(req) }, select: { username: true } });
   if (!me) throw new HttpError(401, "Not logged in");
-  const [groups, memberships] = await Promise.all([
-    prisma.santaGroup.findMany({ where: { ownerId: userId(req) }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, assignedAt: true, _count: { select: { members: true } } } }),
+  const [group, memberships] = await Promise.all([
+    groupOf(userId(req)),
     prisma.santaMember.findMany({
       where: { username: { equals: me.username, mode: "insensitive" } },
       orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, token: true, group: { select: { name: true, assignedAt: true } }, draws: { select: { name: true } } },
+      select: { id: true, name: true, token: true, group: { select: { ownerId: true, assignedAt: true, members: { where: { isOrganizer: true }, select: { name: true } } } }, draws: { select: { name: true } } },
     }),
   ]);
   res.json({
-    groups: groups.map(({ _count, ...group }) => ({ ...group, members: _count.members })),
-    joined: memberships.map(({ id, name, token, group, draws }) => ({ memberId: id, name, token, group: group.name, assignedAt: group.assignedAt, draws: group.assignedAt ? (draws?.name ?? null) : null })),
+    group,
+    joined: memberships.map(({ id, name, token, group, draws }) => ({
+      memberId: id,
+      name,
+      token,
+      organizer: group.members[0]?.name ?? null,
+      own: group.ownerId === userId(req),
+      assignedAt: group.assignedAt,
+      draws: group.assignedAt ? (draws?.name ?? null) : null,
+    })),
   });
 });
 
-// A new group, with the organizer as its first member (their username on it, so it is in their bell too).
+// The user's group, made the first time with them as its first member (by their username, so it is in their bell too).
+// One each: asked again, it is the same group.
 santaRouter.post("/", async (req, res) => {
-  const input = newGroup.parse(req.body);
-  const [me, count] = await Promise.all([prisma.user.findUnique({ where: { id: userId(req) }, select: { username: true } }), prisma.santaGroup.count({ where: { ownerId: userId(req) } })]);
-  if (count >= MAX_GROUPS) throw new HttpError(409, `You have ${MAX_GROUPS} groups: delete one first`);
+  const had = await groupOf(userId(req));
+  if (had) {
+    res.json(had);
+    return;
+  }
+  const me = await prisma.user.findUnique({ where: { id: userId(req) }, select: { username: true } });
+  if (!me) throw new HttpError(401, "Not logged in");
   const group = await prisma.santaGroup.create({
-    data: { ownerId: userId(req), name: input.name, code: santaSecret(12), members: { create: { name: input.organizerName, username: me?.username ?? null, token: santaSecret(), isOrganizer: true } } },
-    select: { id: true },
+    data: { ownerId: userId(req), name: "", code: santaSecret(12), members: { create: { name: me.username, username: me.username, token: santaSecret(), isOrganizer: true } } },
+    select: { id: true, code: true },
   });
   res.status(201).json(group);
 });
@@ -92,18 +104,10 @@ santaRouter.get("/:id", async (req, res) => {
   });
   res.json({
     id: group.id,
-    name: group.name,
     code: group.code,
     assignedAt: group.assignedAt,
     members: members.map(({ wishlist, ...member }) => ({ ...member, hasWishlist: !!wishlist })),
   });
-});
-
-santaRouter.patch("/:id", async (req, res) => {
-  const group = await ownGroup(req);
-  const { name } = groupPatch.parse(req.body);
-  await prisma.santaGroup.update({ where: { id: group.id }, data: { name } });
-  res.status(204).end();
 });
 
 santaRouter.delete("/:id", async (req, res) => {
@@ -177,7 +181,7 @@ santaRouter.post("/:id/assign", async (req, res) => {
   const users = await prisma.user.findMany({ where: { OR: usernames.map((name) => ({ username: { equals: name, mode: "insensitive" as const } })) }, select: { id: true, username: true } });
   for (const member of members) {
     const user = member.username && users.find((user) => sameName(user.username, member.username!));
-    if (user) void pushToPerson(user.id, { title: "Secret Santa", body: `The names are drawn in ${group.name}: see who you got`, url: `/secretsanta/me/${member.token}`, tag: `santa:${member.id}` });
+    if (user) void pushToPerson(user.id, { title: "Secret Santa", body: "The names are drawn: see who you got", url: `/secretsanta/me/${member.token}`, tag: `santa:${member.id}` });
   }
 });
 
@@ -205,7 +209,7 @@ async function memberByToken(req: Request) {
   checkTries(req);
   const member = await prisma.santaMember.findUnique({
     where: { token: String(req.params.token) },
-    select: { id: true, name: true, wishlist: true, group: { select: { name: true, assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
+    select: { id: true, groupId: true, name: true, wishlist: true, group: { select: { assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
   });
   return member ?? wrongTry(req, new HttpError(404, "This link doesn't lead to anyone: ask your organizer for yours"));
 }
@@ -213,13 +217,16 @@ async function memberByToken(req: Request) {
 /** No login: the links themselves are the key. */
 export const santaLinkRouter = Router();
 
-// A member's own page: their group, what they wrote, and once drawn whom they draw and what that person would like.
+// A member's own page: what they wrote, once drawn whom they draw and what that person would like, and what everyone
+// else in the group would like, with no names and in no one's order (to give ideas).
 santaLinkRouter.get("/me/:token", async (req, res) => {
   const member = await memberByToken(req);
+  const others = await prisma.santaMember.findMany({ where: { groupId: member.groupId, id: { not: member.id }, wishlist: { not: null } }, select: { wishlist: true } });
   res.json({
     group: member.group,
     me: { name: member.name, wishlist: member.wishlist ?? "" },
     draws: member.group.assignedAt && member.draws ? { name: member.draws.name, wishlist: member.draws.wishlist ?? "" } : null,
+    others: others.map(({ wishlist }) => wishlist!).sort((a, b) => a.localeCompare(b)),
   });
 });
 
@@ -232,14 +239,14 @@ santaLinkRouter.put("/me/:token/wishlist", async (req, res) => {
 
 async function groupByCode(req: Request) {
   checkTries(req);
-  const group = await prisma.santaGroup.findUnique({ where: { code: String(req.params.code) }, select: { id: true, name: true, assignedAt: true } });
+  const group = await prisma.santaGroup.findUnique({ where: { code: String(req.params.code) }, select: { id: true, assignedAt: true, members: { where: { isOrganizer: true }, select: { name: true } } } });
   return group ?? wrongTry(req, new HttpError(404, "This group link doesn't lead anywhere: ask your organizer for it again"));
 }
 
-// The group's link: its name only, so its members' names aren't shown to whoever has it.
+// The group's link: who organizes it only, so the other members' names aren't shown to whoever has it.
 santaLinkRouter.get("/group/:code", async (req, res) => {
-  const { name, assignedAt } = await groupByCode(req);
-  res.json({ name, assignedAt });
+  const { members, assignedAt } = await groupByCode(req);
+  res.json({ organizer: members[0]?.name ?? null, assignedAt });
 });
 
 // A name typed on the group's link: that member's own link.

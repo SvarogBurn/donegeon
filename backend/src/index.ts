@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createApp } from "./app.js";
 import { purge, send, stopJobs } from "./lib/jobs.js";
 import { prisma } from "./lib/prisma.js";
+import { startSantaMove, stopSantaMove } from "./lib/santaMove.js";
 import { closeSessions } from "./lib/sessions.js";
 
 const port = Number(process.env.PORT) || 3001;
@@ -15,12 +16,15 @@ const server = createApp().listen(port, () => {
 // due meanwhile is sent, which sets the timer for the next planned notification (a saved plan sets it again).
 void purge();
 void send();
+// Only on a computer running Secret Santa while the hosted database was away (lib/santaMove.ts).
+startSantaMove();
 
 // The host stops the server on every deploy and when it puts it to sleep: requests under way are answered first,
 // then the database connections (Prisma's and the sessions') are closed, instead of being cut off.
 function shutDown(signal: string) {
   console.log(`${signal}: stopping`);
   stopJobs();
+  stopSantaMove();
   server.close(() => {
     void Promise.allSettled([prisma.$disconnect(), closeSessions()]).then(() => process.exit(0));
   });
