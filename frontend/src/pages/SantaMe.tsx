@@ -56,6 +56,31 @@ function Wishlist({ token, saved }: { token: string; saved: string }) {
 }
 
 /**
+ * What whom they draw would like, as pixel gift tags on strings (components/Santa/christmas.css): one tag a line of
+ * their wishlist, list marks ("- ", "* ", "1. ") taken off.
+ */
+function WishTags({ wishlist }: { wishlist: string }) {
+  const wishes = wishlist
+    .split("\n")
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim())
+    .filter(Boolean);
+  return (
+    <ul className="santa-tags" data-santa-their-wishlist>
+      {wishes.map((wish, i) => (
+        <li key={i} className="santa-tag">
+          <div className="santa-tag-card">
+            <span className="santa-tag-hole" aria-hidden />
+            <span className="santa-tag-spark santa-tag-spark-a" aria-hidden />
+            <span className="santa-tag-spark santa-tag-spark-b" aria-hidden />
+            <p>{wish}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * Whom they drew, once the names are drawn, and what that person would like. `onGreen`: straight on the Christmas green
  * (their own link's page), not in a box, so no greys.
  */
@@ -69,9 +94,7 @@ function Drawn({ data, onGreen = false }: { data: SantaPage; onGreen?: boolean }
         You're drawing for <b className="text-base">{data.draws.name}</b>
       </p>
       {data.draws.wishlist ? (
-        <div className={`border-l-4 pl-3 text-left whitespace-pre-wrap ${onGreen ? "border-[#fbefd5]/60" : "border-stone-300 dark:border-stone-600"}`} data-santa-their-wishlist>
-          {data.draws.wishlist}
-        </div>
+        <WishTags wishlist={data.draws.wishlist} />
       ) : (
         <p className={muted}>They haven't written what they'd like yet. Look again later.</p>
       )}
@@ -199,7 +222,7 @@ export function SantaMePage() {
       </div>
       <TileControlsContext.Provider
         value={{
-          name: "What would YOU like drawn as your gift?",
+          name: "Your wishlist",
           isPinned: false,
           isCollapsed: folded,
           onToggleCollapse: toggleFolded,
@@ -207,7 +230,8 @@ export function SantaMePage() {
           hideTitle: folded ? "Open this box" : "Fold this box to its band",
         }}
       >
-        <TileFrame title="What would YOU like drawn as your gift?" color={SANTA_RED}>
+        <TileFrame title="Your wishlist" color={SANTA_RED}>
+          <p className="text-base font-semibold">What would YOU like drawn as your gift?</p>
           <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
           <Wishlist token={token} saved={data.me.wishlist} />
           <NeedIdeas others={data.others} />

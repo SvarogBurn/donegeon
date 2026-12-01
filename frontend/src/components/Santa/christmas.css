@@ -331,3 +331,151 @@ html[data-calm] .santa-hang {
     animation: none;
   }
 }
+
+/*
+ * What whom they draw would like, as pixel gift tags hung on strings: one tag a line of their wishlist, green, red and
+ * black in turn, each cut at the top in steps of --s with a gold frame inside and a gold-ringed hole. The clip-path makes
+ * the steps, the same polygon on the frame and the face so their lines run parallel; drop-shadow (not box-shadow, which
+ * the clip would cut) gives the hard shadow.
+ */
+.santa-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px 16px;
+  margin: 0;
+  padding: 20px 0 0;
+  list-style: none;
+}
+.santa-tag {
+  --s: 6px;
+  --tag: #2f6b5e;
+  --gold: #d9b25f;
+  position: relative;
+  flex: 1 1 10rem;
+  max-width: 100%;
+  filter: drop-shadow(4px 4px 0 rgb(0 0 0 / 0.4));
+  transition: translate 120ms ease-out;
+}
+.santa-tag:nth-child(3n + 2) {
+  --tag: #b8332a;
+}
+.santa-tag:nth-child(3n + 3) {
+  --tag: #231c1e;
+}
+/* The string, from above the tag down to its hole. */
+.santa-tag::before {
+  content: "";
+  position: absolute;
+  top: -20px;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 38px;
+  background: #fbefd5;
+  z-index: 2;
+}
+@media (hover: hover) {
+  .santa-tag:hover {
+    translate: 0 -4px;
+  }
+}
+.santa-tag-card,
+.santa-tag-card::before,
+.santa-tag-card::after {
+  clip-path: polygon(
+    calc(var(--s) * 5) 0,
+    calc(100% - var(--s) * 5) 0,
+    calc(100% - var(--s) * 5) var(--s),
+    calc(100% - var(--s) * 4) var(--s),
+    calc(100% - var(--s) * 4) calc(var(--s) * 2),
+    calc(100% - var(--s) * 3) calc(var(--s) * 2),
+    calc(100% - var(--s) * 3) calc(var(--s) * 3),
+    calc(100% - var(--s) * 2) calc(var(--s) * 3),
+    calc(100% - var(--s) * 2) calc(var(--s) * 4),
+    calc(100% - var(--s)) calc(var(--s) * 4),
+    calc(100% - var(--s)) calc(var(--s) * 5),
+    100% calc(var(--s) * 5),
+    100% calc(100% - var(--s)),
+    calc(100% - var(--s)) calc(100% - var(--s)),
+    calc(100% - var(--s)) 100%,
+    var(--s) 100%,
+    var(--s) calc(100% - var(--s)),
+    0 calc(100% - var(--s)),
+    0 calc(var(--s) * 5),
+    var(--s) calc(var(--s) * 5),
+    var(--s) calc(var(--s) * 4),
+    calc(var(--s) * 2) calc(var(--s) * 4),
+    calc(var(--s) * 2) calc(var(--s) * 3),
+    calc(var(--s) * 3) calc(var(--s) * 3),
+    calc(var(--s) * 3) calc(var(--s) * 2),
+    calc(var(--s) * 4) calc(var(--s) * 2),
+    calc(var(--s) * 4) var(--s),
+    calc(var(--s) * 5) var(--s)
+  );
+}
+.santa-tag-card {
+  position: relative;
+  min-height: 7rem;
+  background: var(--tag);
+  padding: calc(var(--s) * 6) 20px 20px;
+  color: #fbefd5;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* The gold frame (a gold shape, the tag's colour over it 2px in). */
+.santa-tag-card::before,
+.santa-tag-card::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  background: var(--gold);
+}
+.santa-tag-card::after {
+  inset: 8px;
+  background: var(--tag);
+}
+.santa-tag-card > * {
+  position: relative;
+  z-index: 1;
+}
+.santa-tag-card p {
+  margin: 0;
+}
+/* The hole, ringed in gold, where the string goes through. */
+.santa-tag-hole {
+  position: absolute !important;
+  top: 12px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  background: #11351f;
+  box-shadow: 0 0 0 2px var(--gold);
+}
+/* A gold sparkle of five art pixels in two corners. */
+.santa-tag-spark {
+  position: absolute !important;
+  width: 2px;
+  height: 2px;
+  background: var(--gold);
+  box-shadow:
+    2px 0 0 var(--gold),
+    -2px 0 0 var(--gold),
+    0 2px 0 var(--gold),
+    0 -2px 0 var(--gold);
+}
+.santa-tag-spark-a {
+  top: calc(var(--s) * 5 + 8px);
+  right: 18px;
+}
+.santa-tag-spark-b {
+  bottom: 16px;
+  left: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .santa-tag {
+    transition: none;
+  }
+}
