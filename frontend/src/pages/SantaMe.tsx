@@ -128,7 +128,7 @@ function WishChanged({ token, data }: { token: string; data: SantaPage }) {
 function NeedIdeas({ others }: { others: string[] }) {
   return (
     <details className="mt-3 text-sm" data-santa-others>
-      <summary className="cursor-pointer text-xs text-stone-500">Need ideas?</summary>
+      <summary className="cursor-pointer text-xs text-stone-500">Need ideas? Here's what other people have written</summary>
       {others.length === 0 ? (
         <p className="mt-2 text-xs text-stone-500">Nobody else has written theirs yet.</p>
       ) : (
@@ -199,7 +199,7 @@ export function SantaMePage() {
       </div>
       <TileControlsContext.Provider
         value={{
-          name: "What would you like drawn?",
+          name: "What would YOU like drawn as your gift?",
           isPinned: false,
           isCollapsed: folded,
           onToggleCollapse: toggleFolded,
@@ -207,7 +207,7 @@ export function SantaMePage() {
           hideTitle: folded ? "Open this box" : "Fold this box to its band",
         }}
       >
-        <TileFrame title="What would you like drawn?" color={SANTA_RED}>
+        <TileFrame title="What would YOU like drawn as your gift?" color={SANTA_RED}>
           <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
           <Wishlist token={token} saved={data.me.wishlist} />
           <NeedIdeas others={data.others} />
