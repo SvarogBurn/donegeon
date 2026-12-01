@@ -420,7 +420,8 @@ export interface SantaPage {
   group: { assignedAt: string | null };
   /** onAccount: on someone's Donegeon profile (by username). */
   me: { name: string; wishlist: string; onAccount: boolean };
-  draws: { name: string; wishlist: string } | null;
+  /** before: their wishlist as last seen here, when they have changed it since ("" = they had none). */
+  draws: { name: string; wishlist: string; before?: string } | null;
   /** Everyone else's wishlist, with no names. */
   others: string[];
 }

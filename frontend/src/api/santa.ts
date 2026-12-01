@@ -25,5 +25,7 @@ export const claimSantaPage = (token: string) => api(`/santa/claim/${encodeURICo
 const link = (token: string) => `/santa-link/me/${encodeURIComponent(token)}`;
 export const getSantaPage = (token: string) => api<SantaPage>(link(token));
 export const saveWishlist = ({ token, wishlist }: { token: string; wishlist: string }) => api(`${link(token)}/wishlist`, { method: "PUT", body: { wishlist } });
+/** The note that their wishlist changed, closed: `wishlist` (the one shown) is now seen. */
+export const seenWishlist = ({ token, wishlist }: { token: string; wishlist: string }) => api(`${link(token)}/seen`, { method: "POST", body: { wishlist } });
 export const getSantaByCode = (code: string) => api<{ organizer: string | null; assignedAt: string | null }>(`/santa-link/group/${encodeURIComponent(code)}`);
 export const findMe = ({ code, name }: { code: string; name: string }) => api<{ token: string }>(`/santa-link/group/${encodeURIComponent(code)}/who`, { method: "POST", body: { name } });

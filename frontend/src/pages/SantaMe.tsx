@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router";
 import { BaubleIcon, ChristmasBackdrop, Garland, SnowField, StarIcon } from "../components/Santa/Christmas";
 import { TileControlsContext, TileFrame } from "../components/Tiles/TileFrame";
-import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas } from "../hooks/santa";
+import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas, useSeenWishlist } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useMe } from "../hooks/useAuth";
 import { readStored, writeStored } from "../lib/storage";
@@ -75,6 +76,51 @@ function Drawn({ data, onGreen = false }: { data: SantaPage; onGreen?: boolean }
         <p className={muted}>They haven't written what they'd like yet. Look again later.</p>
       )}
     </div>
+  );
+}
+
+/**
+ * The note over their own link's page when whom they draw changed their wishlist since they last looked: what it says
+ * now, and what it said before (folded away). Closing it marks the new one seen. The words are my drafts.
+ */
+function WishChanged({ token, data }: { token: string; data: SantaPage }) {
+  const seen = useSeenWishlist();
+  // Closed here at once; the page asked again after the click no longer has `before`.
+  const [closedAt, setClosedAt] = useState<string | null>(null);
+  const draws = data.draws;
+  const open = !!draws && draws.before !== undefined && closedAt !== draws.wishlist;
+  const close = () => {
+    if (!draws) return;
+    setClosedAt(draws.wishlist);
+    seen.mutate({ token, wishlist: draws.wishlist });
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  if (!open || !draws) return null;
+  return createPortal(
+    <div className="santa-popup-shade" onClick={close} data-santa-wish-changed>
+      <div role="dialog" aria-modal="true" aria-labelledby="santa-wish-changed-title" className="santa-popup" onClick={(e) => e.stopPropagation()}>
+        <p id="santa-wish-changed-title" className="santa-greeting santa-greeting-small">
+          <StarIcon />
+          {draws.wishlist ? (draws.before ? `${draws.name} changed their wish!` : `${draws.name} wrote their wish!`) : `${draws.name} took their wish away`}
+        </p>
+        {draws.wishlist && <div className="santa-popup-wish whitespace-pre-wrap">{draws.wishlist}</div>}
+        {draws.before && (
+          <details className="text-xs">
+            <summary className="cursor-pointer">What it said before</summary>
+            <div className="mt-1 whitespace-pre-wrap line-through opacity-70">{draws.before}</div>
+          </details>
+        )}
+        <button type="button" className="nes-btn btn-small" autoFocus onClick={close}>
+          Got it
+        </button>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -168,6 +214,7 @@ export function SantaMePage() {
         </TileFrame>
       </TileControlsContext.Provider>
       <OnProfile token={token} data={data} />
+      <WishChanged token={token} data={data} />
     </SantaFrame>
   );
 }

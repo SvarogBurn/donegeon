@@ -531,6 +531,9 @@ model SantaMember {
   // What they would like to get (for a drawing group: what they'd like drawn), written on their own page.
   wishlist    String?
   drawsId     String?  @unique
+  // The wishlist of whom they draw as they last saw it ("" = none written); null = not looked at since the draw. When it
+  // differs from that person's wishlist now, their own page says it changed.
+  seenWish    String?
   isOrganizer Boolean  @default(false)
   position    Int      @default(0)
   createdAt   DateTime @default(now())

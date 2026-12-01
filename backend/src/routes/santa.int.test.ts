@@ -138,6 +138,31 @@ describe("secret santa", () => {
     expect((await organizer.call("GET", `/santa/${group.id}`)).body.members[0].hasWishlist).toBe(true);
   });
 
+  it("whoever draws someone is told when their wishlist changed since they last looked, until they close the note", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy"]);
+    const link = await person(false);
+    const [ana] = group.members;
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "Socks" });
+    await organizer.call("POST", `/santa/${group.id}/assign`);
+    const pages = await Promise.all(group.members.map(async (member) => ({ member, page: (await link.call("GET", `/santa-link/me/${member.token}`)).body })));
+    const santa = pages.find(({ page }) => page.draws.name === "Ana")!.member;
+    const look = async () => (await link.call("GET", `/santa-link/me/${santa.token}`)).body.draws;
+
+    // The first look after the draw is only noted; nothing changed since.
+    expect((await look()).before).toBeUndefined();
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "A dragon in a teacup" });
+    expect(await look()).toMatchObject({ wishlist: "A dragon in a teacup", before: "Socks" });
+    // Still there until closed.
+    expect((await look()).before).toBe("Socks");
+    expect((await link.call("POST", `/santa-link/me/${santa.token}/seen`, { wishlist: "A dragon in a teacup" })).status).toBe(204);
+    expect((await look()).before).toBeUndefined();
+
+    // Taken away: before is what it said.
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "" });
+    expect(await look()).toMatchObject({ wishlist: "", before: "A dragon in a teacup" });
+  });
+
   it("a member's own page shows everyone else's wishlist, with no names", async () => {
     const organizer = await person();
     const group = await groupOf(organizer, ["Ana", "Bo", "Cy"]);

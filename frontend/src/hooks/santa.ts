@@ -22,6 +22,7 @@ export const useRemoveSantaMember = () => useSantaChange(santaApi.removeSantaMem
 export const useDrawNames = () => useSantaChange(santaApi.drawNames);
 export const useUndoDraw = () => useSantaChange(santaApi.undoDraw);
 export const useFindMe = () => useSantaChange(santaApi.findMe, true);
+export const useSeenWishlist = () => useSantaChange(santaApi.seenWishlist, true);
 export const useClaimSantaPage = () => useSantaChange(santaApi.claimSantaPage, true);
 
 /**

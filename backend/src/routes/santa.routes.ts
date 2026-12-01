@@ -185,7 +185,7 @@ santaRouter.post("/:id/assign", async (req, res) => {
     // Only a group not drawn meanwhile (two clicks at once draw once).
     const { count } = await tx.santaGroup.updateMany({ where: { id: group.id, assignedAt: null }, data: { assignedAt } });
     if (count === 0) throw new HttpError(409, "The names are already drawn");
-    await tx.santaMember.updateMany({ where: { groupId: group.id }, data: { drawsId: null } });
+    await tx.santaMember.updateMany({ where: { groupId: group.id }, data: { drawsId: null, seenWish: null } });
     await tx.$executeRaw`UPDATE "SantaMember" AS m SET "drawsId" = d.draws FROM unnest(${ids}::text[], ${draws}::text[]) AS d(id, draws) WHERE m.id = d.id`;
   });
   res.json({ assignedAt });
@@ -203,7 +203,7 @@ santaRouter.post("/:id/assign", async (req, res) => {
 // Takes the draw back, to add or take out someone; the wishlists stay.
 santaRouter.post("/:id/unassign", async (req, res) => {
   const group = await ownGroup(req);
-  await prisma.$transaction([prisma.santaMember.updateMany({ where: { groupId: group.id }, data: { drawsId: null } }), prisma.santaGroup.update({ where: { id: group.id }, data: { assignedAt: null } })]);
+  await prisma.$transaction([prisma.santaMember.updateMany({ where: { groupId: group.id }, data: { drawsId: null, seenWish: null } }), prisma.santaGroup.update({ where: { id: group.id }, data: { assignedAt: null } })]);
   res.status(204).end();
 });
 
@@ -224,7 +224,7 @@ async function memberByToken(req: Request) {
   checkTries(req);
   const member = await prisma.santaMember.findUnique({
     where: { token: String(req.params.token) },
-    select: { id: true, groupId: true, name: true, wishlist: true, username: true, group: { select: { assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
+    select: { id: true, groupId: true, name: true, wishlist: true, username: true, seenWish: true, group: { select: { assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
   });
   return member ?? wrongTry(req, new HttpError(404, "This link doesn't lead to anyone: ask your organizer for yours"));
 }
@@ -234,14 +234,19 @@ export const santaLinkRouter = Router();
 
 // A member's own page: what they wrote, once drawn whom they draw and what that person would like, and what everyone
 // else in the group would like, with no names and in no one's order (to give ideas).
+// `draws.before`: what that person's wishlist was when this member last saw it, when it has changed since (their page
+// says so until they close the note: /seen). The first look after the draw is only noted.
 santaLinkRouter.get("/me/:token", async (req, res) => {
   const member = await memberByToken(req);
   const others = await prisma.santaMember.findMany({ where: { groupId: member.groupId, id: { not: member.id }, wishlist: { not: null } }, select: { wishlist: true } });
+  const drawn = member.group.assignedAt && member.draws ? { name: member.draws.name, wishlist: member.draws.wishlist ?? "" } : null;
+  if (drawn && member.seenWish === null) await prisma.santaMember.update({ where: { id: member.id }, data: { seenWish: drawn.wishlist } });
+  const before = drawn && member.seenWish !== null && member.seenWish !== drawn.wishlist ? member.seenWish : null;
   res.json({
     group: member.group,
     // onAccount: on someone's Donegeon profile (by username); which one isn't said.
     me: { name: member.name, wishlist: member.wishlist ?? "", onAccount: !!member.username },
-    draws: member.group.assignedAt && member.draws ? { name: member.draws.name, wishlist: member.draws.wishlist ?? "" } : null,
+    draws: drawn && { ...drawn, ...(before !== null && { before }) },
     others: others.map(({ wishlist }) => wishlist!).sort((a, b) => a.localeCompare(b)),
   });
 });
@@ -250,6 +255,15 @@ santaLinkRouter.put("/me/:token/wishlist", async (req, res) => {
   const member = await memberByToken(req);
   const { wishlist } = wishlistInput.parse(req.body);
   await prisma.santaMember.update({ where: { id: member.id }, data: { wishlist: wishlist || null } });
+  res.status(204).end();
+});
+
+// The note that whom they draw changed their wishlist, closed: the wishlist they were shown is now the one seen (sent
+// back, so a change made while the note was open still shows next time).
+santaLinkRouter.post("/me/:token/seen", async (req, res) => {
+  const member = await memberByToken(req);
+  const { wishlist } = wishlistInput.parse(req.body);
+  if (member.group.assignedAt && member.draws) await prisma.santaMember.update({ where: { id: member.id }, data: { seenWish: wishlist } });
   res.status(204).end();
 });
 
