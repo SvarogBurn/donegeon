@@ -8,12 +8,12 @@ import baubleGold from "../../../../assets/christmas/drawn/12x15bauble_gold_v1.s
 import star from "../../../../assets/christmas/drawn/19x18star_v1.svg";
 import reindeer from "../../../../assets/christmas/drawn/40x38reindeer_v1.svg";
 import reindeerWalking from "../../../../assets/christmas/drawn/40x38reindeer_walking_v1.svg";
-import tagGreen from "../../../../assets/christmas/drawn/32x52gift_tag_green_v5.svg";
-import tagRed from "../../../../assets/christmas/drawn/32x52gift_tag_red_v5.svg";
-import tagBlack from "../../../../assets/christmas/drawn/32x52gift_tag_black_v5.svg";
-import eyeletGreen from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_green_v4.svg";
-import eyeletRed from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_red_v4.svg";
-import eyeletBlack from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_black_v4.svg";
+import tagGreen from "../../../../assets/christmas/drawn/64x104gift_tag_green_v6.svg";
+import tagRed from "../../../../assets/christmas/drawn/64x104gift_tag_red_v6.svg";
+import tagBlack from "../../../../assets/christmas/drawn/64x104gift_tag_black_v6.svg";
+import eyeletGreen from "../../../../assets/christmas/drawn/44x26gift_tag_eyelet_green_v5.svg";
+import eyeletRed from "../../../../assets/christmas/drawn/44x26gift_tag_eyelet_red_v5.svg";
+import eyeletBlack from "../../../../assets/christmas/drawn/44x26gift_tag_eyelet_black_v5.svg";
 
 /*
  * The Secret Santa pages' Christmas, in one style: the animated tree pack's two big trees (assets/christmas/trees-animated,
@@ -167,23 +167,23 @@ export const StarIcon = () => (
 
 
 /*
- * The gift tags the wishes are on: assets/christmas/140x14tagv2 exactly as drawn (32x52, the hole at the top), in green
- * and, its two greens swapped, red and black (assets/christmas/drawn/32x52gift_tag_*_v5), shown at twice its size: the
- * sizes here are in half pixels of it (64x104), so one of its pixels is 2x2 of them. Drawn a whole number of
- * screen pixels an art pixel, never under the boxes' --u, and, as turned, at least `minHeight` tall on the screen (but
- * no wider than the list). The tag's size never depends on its words: they are centred in the gold frame below the
- * hole and shrink (from half as big again as the boxes' titles, down to FONT_MIN) until they fit; past that they are
- * cut off and the whole wish is the tag's tooltip. The string is the eyelet art (22x13gift_tag_eyelet_*_v4, at the
- * tag's pixel size), turned a quarter to the right so its hole sits on the tag's. Each tag is turned 85 degrees to the left, string and words too, round the tag's
+ * The gift tags the wishes are on: assets/christmas/drawn/64x104gift_tag_*_v6 (the hole at the top, a gold ring
+ * round it), in red, green and black, drawn at twice v5's resolution (v5 was assets/christmas/140x14tagv2, 32x52), so
+ * the sizes here are its pixels (64x104). Drawn a whole number of screen pixels an art pixel, never under half the
+ * boxes' --u, and, as turned, at least `minHeight` tall on the screen (but no wider than the list). The tag's size
+ * never depends on its words: they are centred in the gold frame below the hole and shrink (from half as big again as
+ * the boxes' titles, down to FONT_MIN) until they fit; past that they are cut off and the whole wish is the tag's
+ * tooltip. The string is the eyelet art (44x26gift_tag_eyelet_*_v5, at the tag's pixel size), turned a quarter to the
+ * right so its hole sits on the tag's. Each tag is turned 85 degrees to the left, string and words too, round the tag's
  * own middle (the string is out of its box, so the tag is what is centred), with room round it for the turned corners.
  * The words run down the tag from the string (written top to bottom on it), so once it is turned they read left to
  * right.
  */
-// Where the words go on the tag is in christmas.css (.santa-tag-words), in half pixels of the tag.
+// Where the words go on the tag is in christmas.css (.santa-tag-words), in pixels of the tag.
 const TAG = { w: 64, h: 104, turn: -85 };
 const TAG_ART = [
-  { tag: tagGreen, eyelet: eyeletGreen },
   { tag: tagRed, eyelet: eyeletRed },
+  { tag: tagGreen, eyelet: eyeletGreen },
   { tag: tagBlack, eyelet: eyeletBlack },
 ];
 const TURN_COS = Math.abs(Math.cos((TAG.turn * Math.PI) / 180));
@@ -197,12 +197,12 @@ const unitOf = (el: Element) => parseFloat(getComputedStyle(el).getPropertyValue
 /** The smallest the words on a tag get, in screen pixels. */
 const FONT_MIN = 10;
 
-/** One wish on a gift tag, green, red and black in turn by `index`, at least `minHeight` screen pixels tall as turned. */
+/** One wish on a gift tag, red, green and black in turn by `index`, at least `minHeight` screen pixels tall as turned. */
 export function GiftTag({ index, minHeight = 0, children }: { index: number; minHeight?: number; children: ReactNode }) {
   const tagRef = useRef<HTMLLIElement>(null);
   const wordsRef = useRef<HTMLParagraphElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
-  // Screen pixels a half pixel of the tag.
+  // Screen pixels a pixel of the tag.
   const [s, setS] = useState(3);
   // The words' size in screen pixels, the biggest that fits the frame.
   const [font, setFont] = useState(18);
@@ -214,7 +214,7 @@ export function GiftTag({ index, minHeight = 0, children }: { index: number; min
     if (!tag || !words || !text || !list) return;
     const measure = () => {
       const unit = unitOf(tag);
-      // A half pixel of the tag never under half the boxes' art pixel; the tag's size comes from the page, not the words.
+      // A pixel of the tag never under half the boxes' art pixel; the tag's size comes from the page, not the words.
       const u = Math.ceil(unit / 2);
       const widest = Math.max(u, Math.floor(list.clientWidth / turnedSize(1).w));
       const size = Math.min(widest, Math.max(u, Math.ceil(minHeight / turnedSize(1).h)));

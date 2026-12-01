@@ -18,8 +18,15 @@ Drawn in pixels to match the trees (their olive greens, bauble reds and candle g
 export, which the app uses. Edit the `.aseprite` and export the SVG again; save a redo as the next `_vN`.
 
 - `24x12garland_rope_v1`: the pine garland, repeating across (a gold light and a red berry in each 24 px).
-- `32x52gift_tag_green_v5`, `_red_`, `_black_`: the gift tag a wish is shown on (`GiftTag` in `Christmas.tsx`): `../140x14tagv2` exactly as drawn (green), and the same with its two greens swapped for reds or near-blacks. Shown at twice its size, turned 85 degrees to the left.
-- `22x13gift_tag_eyelet_green_v4`, `_red_`, `_black_`: v2's hole, and the string through it, curled round itself; laid over the tag turned a quarter to the right, its hole on the tag's.
+- `64x104gift_tag_green_v6`, `_red_`, `_black_` (2026-12-01): the gift tag a wish is shown on (`GiftTag` in
+  `Christmas.tsx`), turned 85 degrees to the left. v5 redrawn at twice the resolution with more detail: a finer
+  dithered shading, a highlight along the top and right edges, a bevelled gold frame, a gold ring round the hole and
+  a 1 px outline. Red and black swap the body's three greens (highlight, light, dark) for reds or near-blacks.
+- `44x26gift_tag_eyelet_green_v5`, `_red_`, `_black_` (2026-12-01): the string through the tag's hole, at v6's
+  resolution: a twisted cord out of the hole, a second strand from behind the tag, looped once, with its shadow on
+  the tag. Laid over the tag turned a quarter to the right, its hole on the tag's.
+- `32x52gift_tag_*_v5` (`../140x14tagv2` exactly as drawn) and `22x13gift_tag_eyelet_*_v4`: the tag and string before
+  that. Kept, not used.
 - `12x15bauble_red_v1`, `12x15bauble_gold_v1`: the baubles hanging from it.
 - `19x18star_v1`: the star in the garland's middle, beside the start page's title and by "You're drawing for …".
 - `40x38reindeer_v1` (standing), `40x38reindeer_walking_v1`: the reindeer on the snow, in the flat, simple style of a
