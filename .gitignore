@@ -2,9 +2,6 @@ node_modules/
 dist/
 backend/.photos/
 backend/.migrations-pending
-frontend/dist-santa/
-santa-worker/.wrangler/
-santa-worker/.dev.vars
 .env
 .env.*
 !.env.example

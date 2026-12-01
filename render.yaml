@@ -55,9 +55,3 @@ services:
         sync: false
       - key: R2_BUCKET
         sync: false
-      # Secret Santa kept on Cloudflare while Neon was out (santa-worker/): the Worker's address and its ORGANIZER_KEY.
-      # The server brings its groups in once the database answers (backend/src/lib/santaImport.ts).
-      - key: SANTA_IMPORT_FROM
-        sync: false
-      - key: SANTA_IMPORT_KEY
-        sync: false

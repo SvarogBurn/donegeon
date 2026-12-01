@@ -11,7 +11,7 @@ import { drawPairs, sameName, SANTA_EMAIL_MAX, SANTA_MAX, SANTA_MIN, SANTA_NAME_
  * Secret Santa. The organizer (a logged-in user) has one group, with no name of its own: its members, then the draw. A
  * member needs no account: their own link (`token`) shows them who they draw and takes what they'd like; the group's
  * link (`code`) takes a name typed and gives back that member's link. Nobody, the organizer included, is ever told who
- * drew whom. (SantaGroup.name stays in the database, written empty: groups had names before.)
+ * drew whom.
  */
 
 const memberName = z.string().trim().min(1, "Write a name").max(SANTA_NAME_MAX, `A name is at most ${SANTA_NAME_MAX} characters`);
@@ -88,7 +88,7 @@ santaRouter.post("/", async (req, res) => {
   const me = await prisma.user.findUnique({ where: { id: userId(req) }, select: { username: true } });
   if (!me) throw new HttpError(401, "Not logged in");
   const group = await prisma.santaGroup.create({
-    data: { ownerId: userId(req), name: "", code: santaSecret(12), members: { create: { name: me.username, username: me.username, token: santaSecret(), isOrganizer: true } } },
+    data: { ownerId: userId(req), code: santaSecret(12), members: { create: { name: me.username, username: me.username, token: santaSecret(), isOrganizer: true } } },
     select: { id: true, code: true },
   });
   res.status(201).json(group);

@@ -64,9 +64,3 @@ function SantaJoin({ code }: { code: string }) {
     </SantaFrame>
   );
 }
-
-/** /secretsanta/join/:code, the group's link as it was first sent: now /secretsanta/:code. */
-export function SantaOldJoin() {
-  const { code = "" } = useParams();
-  return <Navigate to={`/secretsanta/${code}`} replace />;
-}

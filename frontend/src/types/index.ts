@@ -418,8 +418,8 @@ export interface SantaGroup {
 /** A member's own page, opened by their link. */
 export interface SantaPage {
   group: { assignedAt: string | null };
-  /** onAccount: on someone's Donegeon profile (by username). Not sent by the Cloudflare build. */
-  me: { name: string; wishlist: string; onAccount?: boolean };
+  /** onAccount: on someone's Donegeon profile (by username). */
+  me: { name: string; wishlist: string; onAccount: boolean };
   draws: { name: string; wishlist: string } | null;
   /** Everyone else's wishlist, with no names. */
   others: string[];

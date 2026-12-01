@@ -508,7 +508,6 @@ model Story {
 model SantaGroup {
   id         String    @id @default(uuid())
   ownerId    String
-  name       String
   code       String    @unique
   // When the names were drawn; null = not yet.
   assignedAt DateTime?

@@ -80,8 +80,6 @@ export default defineConfig({
     // query cache kept in IndexedDB, see main.tsx), and shows pushed notifications. It never answers /api. A deploy
     // reaches the phone on its next open: the new worker takes over and the page reloads into it (see main.tsx). Not in dev.
     VitePWA({
-      // Not in the Secret Santa build for Cloudflare (npm run build:santa, see santa-worker/): a page of its own, no app to keep.
-      disable: process.env.VITE_SANTA_ONLY === "1",
       registerType: "autoUpdate",
       injectRegister: false,
       // public/manifest.webmanifest, linked from index.html.

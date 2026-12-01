@@ -2,8 +2,6 @@ import "dotenv/config";
 import { createApp } from "./app.js";
 import { purge, send, stopJobs } from "./lib/jobs.js";
 import { prisma } from "./lib/prisma.js";
-import { onDatabaseBack } from "./lib/database.js";
-import { importSanta } from "./lib/santaImport.js";
 import { closeSessions } from "./lib/sessions.js";
 
 const port = Number(process.env.PORT) || 3001;
@@ -17,10 +15,6 @@ const server = createApp().listen(port, () => {
 // due meanwhile is sent, which sets the timer for the next planned notification (a saved plan sets it again).
 void purge();
 void send();
-// Secret Santa kept on Cloudflare while the database was away comes into it (lib/santaImport.ts; only when set up), at
-// start and when the database comes back.
-void importSanta();
-onDatabaseBack(importSanta);
 
 // The host stops the server on every deploy and when it puts it to sleep: requests under way are answered first,
 // then the database connections (Prisma's and the sessions') are closed, instead of being cut off.

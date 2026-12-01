@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ChristmasBackdrop, Garland, SantaTitle, SnowField } from "../components/Santa/Christmas";
 import { useSantas, useStartSantaGroup } from "../hooks/santa";
 import { useMe } from "../hooks/useAuth";
@@ -10,33 +9,6 @@ export const SANTA_RED = "#ac3232";
 
 /** "Names drawn on 01/12", or not yet. */
 export const drawnText = (assignedAt: string | null) => (assignedAt ? `Names drawn on ${formatDay(localDay(new Date(assignedAt)))}` : "Names not drawn yet");
-
-/**
- * Straight to the user's own group (each account has one, made the first time), whose page is its link. Someone with no
- * group of their own who is in another's by their username goes to their page there. The Cloudflare build's /secretsanta
- * (pages/SantaOrganizerKey), once the key is typed; Donegeon's own /secretsanta is SantaStartPage below.
- */
-export function SecretSantaPage() {
-  const santas = useSantas();
-  const start = useStartSantaGroup();
-  const asked = useRef(false);
-  const data = santas.data;
-  const elsewhere = data && !data.group ? data.joined.find((member) => !member.own) : undefined;
-  const wantsGroup = !!data && !data.group && !elsewhere;
-
-  useEffect(() => {
-    if (!wantsGroup || asked.current) return;
-    asked.current = true;
-    start.mutate();
-  }, [wantsGroup, start]);
-
-  const code = data?.group?.code ?? start.data?.code;
-  if (code) return <Navigate to={`/secretsanta/${code}`} replace />;
-  if (elsewhere) return <Navigate to={`/secretsanta/me/${elsewhere.token}`} replace />;
-  const error = santas.error ?? start.error;
-  if (error) return <p className="text-sm text-red-300">Couldn't open Secret Santa: {error.message}</p>;
-  return <p className="santa-on-green text-sm">Loading…</p>;
-}
 
 /**
  * /secretsanta, the page to send people to (from the News too, and /santa, /secret-santa): Christmas all round and one

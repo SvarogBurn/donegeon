@@ -5,7 +5,6 @@ import { TileFrame } from "../components/Tiles/TileFrame";
 import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useMe } from "../hooks/useAuth";
-import { DONEGEON_URL, SANTA_ONLY } from "../lib/santaOnly";
 import type { SantaJoined, SantaPage } from "../types";
 import { SANTA_RED } from "./SecretSanta";
 
@@ -23,8 +22,7 @@ export function SantaFrame({ children, wide = false }: { children: ReactNode; wi
         <Garland />
         {children}
         <p className="santa-on-green text-center text-xs">
-          {/* The Secret Santa build for Cloudflare has no other page: Donegeon itself is elsewhere. */}
-          {SANTA_ONLY ? <>Secret Santa on <a className="underline" href={DONEGEON_URL}>Donegeon</a></> : user ? <Link className="underline" to="/news">Back to Donegeon</Link> : <>Secret Santa on <Link className="underline" to="/login">Donegeon</Link></>}
+          {user ? <Link className="underline" to="/news">Back to Donegeon</Link> : <>Secret Santa on <Link className="underline" to="/login">Donegeon</Link></>}
         </p>
       </main>
       <SnowField />
@@ -96,13 +94,13 @@ function NeedIdeas({ others }: { others: string[] }) {
 
 /**
  * Logged in: this page on the user's profile too (the Secret Santa box under their character). Offered while it is on
- * nobody's; said when it is on theirs. Not in the Cloudflare build, which has no accounts.
+ * nobody's; said when it is on theirs.
  */
 function OnProfile({ token, data }: { token: string; data: SantaPage }) {
   const { user } = useMe();
-  const { data: santas } = useSantas(!!user && !SANTA_ONLY);
+  const { data: santas } = useSantas(!!user);
   const claim = useClaimSantaPage();
-  if (!user || SANTA_ONLY || !santas) return null;
+  if (!user || !santas) return null;
   if (santas.joined.some((joined) => joined.token === token)) {
     return (
       <p className="santa-on-green text-center text-xs" data-santa-on-profile>

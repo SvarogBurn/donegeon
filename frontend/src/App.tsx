@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
-import { SANTA_ONLY } from "./lib/santaOnly";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
 
@@ -72,8 +71,6 @@ const UserPage = page(() => import("./pages/User"), "UserPage");
 const SantaStartPage = page(() => import("./pages/SecretSanta"), "SantaStartPage");
 const SantaMePage = page(() => import("./pages/SantaMe"), "SantaMePage");
 const SantaLinkPage = page(() => import("./pages/SantaJoin"), "SantaLinkPage");
-const SantaOldJoin = page(() => import("./pages/SantaJoin"), "SantaOldJoin");
-const SantaOrganizerStart = page(() => import("./pages/SantaOrganizerKey"), "SantaOrganizerStart");
 
 const loading = <p className="text-sm text-stone-500" data-loading="page">Loading…</p>;
 const later = (element: ReactNode) => <Suspense fallback={loading}>{element}</Suspense>;
@@ -86,18 +83,6 @@ function FolderPage() {
 
 export function App() {
   usePreloadPages();
-  // The Secret Santa build for Cloudflare (lib/santaOnly): only its pages, the organizer's behind a key.
-  if (SANTA_ONLY) {
-    return (
-      <Routes>
-        <Route path="/secretsanta" element={later(<SantaOrganizerStart />)} />
-        <Route path="/secretsanta/me/:token" element={later(<SantaMePage />)} />
-        <Route path="/secretsanta/join/:code" element={later(<SantaOldJoin />)} />
-        <Route path="/secretsanta/:code" element={later(<SantaLinkPage />)} />
-        <Route path="*" element={<Navigate to="/secretsanta" replace />} />
-      </Routes>
-    );
-  }
   return (
     <Routes>
       <Route path="/login" element={<AuthPage key="login" mode="login" />} />
@@ -107,7 +92,6 @@ export function App() {
       <Route path="/santa" element={<Navigate to="/secretsanta" replace />} />
       <Route path="/secret-santa" element={<Navigate to="/secretsanta" replace />} />
       <Route path="/secretsanta/me/:token" element={later(<SantaMePage />)} />
-      <Route path="/secretsanta/join/:code" element={later(<SantaOldJoin />)} />
       <Route path="/secretsanta/:code" element={later(<SantaLinkPage />)} />
       <Route element={<AppShell />}>
         <Route index element={<Dashboard />} />
