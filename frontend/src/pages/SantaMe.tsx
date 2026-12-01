@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router";
-import { BaubleIcon, ChristmasBackdrop, Garland, SnowField, StarIcon } from "../components/Santa/Christmas";
+import { ChristmasBackdrop, GiftTag, Garland, SnowField, StarIcon } from "../components/Santa/Christmas";
 import { TileControlsContext, TileFrame } from "../components/Tiles/TileFrame";
 import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas, useSeenWishlist } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
@@ -34,6 +34,7 @@ export function SantaFrame({ children, wide = false }: { children: ReactNode; wi
 
 const WISHLIST_MAX = 2000;
 const FOLDED_KEY = "donegeon.santaWishlistFolded";
+const BOX_HEIGHT_KEY = "donegeon.santaWishlistHeight";
 
 /** What they'd like, saved by itself as it is written (no button). */
 function Wishlist({ token, saved }: { token: string; saved: string }) {
@@ -56,10 +57,10 @@ function Wishlist({ token, saved }: { token: string; saved: string }) {
 }
 
 /**
- * What whom they draw would like, as pixel gift tags on strings (components/Santa/christmas.css): one tag a line of
+ * What whom they draw would like, as gift tags drawn in Aseprite (GiftTag, components/Santa): one tag a line of
  * their wishlist, list marks ("- ", "* ", "1. ") taken off.
  */
-function WishTags({ wishlist }: { wishlist: string }) {
+function WishTags({ wishlist, minHeight }: { wishlist: string; minHeight?: number }) {
   const wishes = wishlist
     .split("\n")
     .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim())
@@ -67,14 +68,9 @@ function WishTags({ wishlist }: { wishlist: string }) {
   return (
     <ul className="santa-tags" data-santa-their-wishlist>
       {wishes.map((wish, i) => (
-        <li key={i} className="santa-tag">
-          <div className="santa-tag-card">
-            <span className="santa-tag-hole" aria-hidden />
-            <span className="santa-tag-spark santa-tag-spark-a" aria-hidden />
-            <span className="santa-tag-spark santa-tag-spark-b" aria-hidden />
-            <p>{wish}</p>
-          </div>
-        </li>
+        <GiftTag key={i} index={i} minHeight={minHeight}>
+          {wish}
+        </GiftTag>
       ))}
     </ul>
   );
@@ -82,9 +78,9 @@ function WishTags({ wishlist }: { wishlist: string }) {
 
 /**
  * Whom they drew, once the names are drawn, and what that person would like. `onGreen`: straight on the Christmas green
- * (their own link's page), not in a box, so no greys.
+ * (their own link's page), not in a box, so no greys. `tagHeight`: how tall the gift tags are at least.
  */
-function Drawn({ data, onGreen = false }: { data: SantaPage; onGreen?: boolean }) {
+function Drawn({ data, onGreen = false, tagHeight }: { data: SantaPage; onGreen?: boolean; tagHeight?: number }) {
   const muted = onGreen ? "" : "text-stone-500";
   if (!data.draws) return <p className={muted} data-santa-not-drawn>The names haven't been drawn yet. Come back to this link once they are.</p>;
   return (
@@ -94,7 +90,7 @@ function Drawn({ data, onGreen = false }: { data: SantaPage; onGreen?: boolean }
         You're drawing for <b className="text-base">{data.draws.name}</b>
       </p>
       {data.draws.wishlist ? (
-        <WishTags wishlist={data.draws.wishlist} />
+        <WishTags wishlist={data.draws.wishlist} minHeight={tagHeight} />
       ) : (
         <p className={muted}>They haven't written what they'd like yet. Look again later.</p>
       )}
@@ -207,6 +203,23 @@ export function SantaMePage() {
     writeStored(FOLDED_KEY, folded ? null : "1");
     setFolded(!folded);
   };
+  // The wishlist box's height open: the gift tags above it are, as turned, at least half of it. Measured while it is
+  // open and remembered, so folding it doesn't change the tags (folded on a first visit: about what it is open).
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxHeight, setBoxHeight] = useState(() => Number(readStored(BOX_HEIGHT_KEY)) || 330);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || folded || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const height = box.offsetHeight;
+      // It can fire once more as the box folds, before this is let go.
+      if (!height || box.querySelector(".tile-collapsed")) return;
+      setBoxHeight(height);
+      writeStored(BOX_HEIGHT_KEY, String(height));
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [data, folded]);
 
   if (error) return <SantaFrame><p className="text-center text-sm text-red-300">{error.message}</p></SantaFrame>;
   if (!data) return <SantaFrame><p className="santa-on-green text-center text-sm">Loading…</p></SantaFrame>;
@@ -215,28 +228,29 @@ export function SantaMePage() {
     <SantaFrame>
       <div className="santa-on-green space-y-3 text-center text-sm" data-santa-me={data.me.name}>
         <p className="santa-greeting">
-          <BaubleIcon />
           Hi {data.me.name}!
         </p>
-        <Drawn data={data} onGreen />
+        <Drawn data={data} onGreen tagHeight={boxHeight / 2} />
       </div>
-      <TileControlsContext.Provider
-        value={{
-          name: "Your wishlist",
-          isPinned: false,
-          isCollapsed: folded,
-          onToggleCollapse: toggleFolded,
-          onHide: toggleFolded,
-          hideTitle: folded ? "Open this box" : "Fold this box to its band",
-        }}
-      >
-        <TileFrame title="Your wishlist" color={SANTA_RED}>
-          <p className="text-base font-semibold">What would YOU like drawn as your gift?</p>
-          <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
-          <Wishlist token={token} saved={data.me.wishlist} />
-          <NeedIdeas others={data.others} />
-        </TileFrame>
-      </TileControlsContext.Provider>
+      <div ref={boxRef}>
+        <TileControlsContext.Provider
+          value={{
+            name: "Your wishlist",
+            isPinned: false,
+            isCollapsed: folded,
+            onToggleCollapse: toggleFolded,
+            onHide: toggleFolded,
+            hideTitle: folded ? "Open this box" : "Fold this box to its band",
+          }}
+        >
+          <TileFrame title="Your wishlist" color={SANTA_RED}>
+            <p className="text-base font-semibold">What would YOU like drawn as your gift?</p>
+            <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
+            <Wishlist token={token} saved={data.me.wishlist} />
+            <NeedIdeas others={data.others} />
+          </TileFrame>
+        </TileControlsContext.Provider>
+      </div>
       <OnProfile token={token} data={data} />
       <WishChanged token={token} data={data} />
     </SantaFrame>

@@ -1,6 +1,6 @@
 import "@fontsource/jacquard-24/latin-400.css";
 import "./christmas.css";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import treeGreen from "../../../../assets/christmas/trees-animated/tree_large_green_74x123.png";
 import treeTeal from "../../../../assets/christmas/trees-animated/tree_large_teal_74x123.png";
 import baubleRed from "../../../../assets/christmas/drawn/12x15bauble_red_v1.svg";
@@ -8,6 +8,12 @@ import baubleGold from "../../../../assets/christmas/drawn/12x15bauble_gold_v1.s
 import star from "../../../../assets/christmas/drawn/19x18star_v1.svg";
 import reindeer from "../../../../assets/christmas/drawn/40x38reindeer_v1.svg";
 import reindeerWalking from "../../../../assets/christmas/drawn/40x38reindeer_walking_v1.svg";
+import tagGreen from "../../../../assets/christmas/drawn/32x52gift_tag_green_v5.svg";
+import tagRed from "../../../../assets/christmas/drawn/32x52gift_tag_red_v5.svg";
+import tagBlack from "../../../../assets/christmas/drawn/32x52gift_tag_black_v5.svg";
+import eyeletGreen from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_green_v4.svg";
+import eyeletRed from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_red_v4.svg";
+import eyeletBlack from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_black_v4.svg";
 
 /*
  * The Secret Santa pages' Christmas, in one style: the animated tree pack's two big trees (assets/christmas/trees-animated,
@@ -158,3 +164,108 @@ export const StarIcon = () => (
     <Pic src={star} w={19} h={18} scale={1} />
   </span>
 );
+
+
+/*
+ * The gift tags the wishes are on: assets/christmas/140x14tagv2 exactly as drawn (32x52, the hole at the top), in green
+ * and, its two greens swapped, red and black (assets/christmas/drawn/32x52gift_tag_*_v5), shown at twice its size: the
+ * sizes here are in half pixels of it (64x104), so one of its pixels is 2x2 of them. Drawn a whole number of
+ * screen pixels an art pixel, never under the boxes' --u, and, as turned, at least `minHeight` tall on the screen (but
+ * no wider than the list). The tag's size never depends on its words: they are centred in the gold frame below the
+ * hole and shrink (from half as big again as the boxes' titles, down to FONT_MIN) until they fit; past that they are
+ * cut off and the whole wish is the tag's tooltip. The string is the eyelet art (22x13gift_tag_eyelet_*_v4, at the
+ * tag's pixel size), turned a quarter to the right so its hole sits on the tag's. Each tag is turned 85 degrees to the left, string and words too, round the tag's
+ * own middle (the string is out of its box, so the tag is what is centred), with room round it for the turned corners.
+ * The words run down the tag from the string (written top to bottom on it), so once it is turned they read left to
+ * right.
+ */
+// Where the words go on the tag is in christmas.css (.santa-tag-words), in half pixels of the tag.
+const TAG = { w: 64, h: 104, turn: -85 };
+const TAG_ART = [
+  { tag: tagGreen, eyelet: eyeletGreen },
+  { tag: tagRed, eyelet: eyeletRed },
+  { tag: tagBlack, eyelet: eyeletBlack },
+];
+const TURN_COS = Math.abs(Math.cos((TAG.turn * Math.PI) / 180));
+const TURN_SIN = Math.abs(Math.sin((TAG.turn * Math.PI) / 180));
+/** The turned tag's bounds on the screen, an art pixel `s` screen pixels. */
+const turnedSize = (s: number) => ({
+  w: (TAG.w * TURN_COS + TAG.h * TURN_SIN) * s,
+  h: (TAG.w * TURN_SIN + TAG.h * TURN_COS) * s,
+});
+const unitOf = (el: Element) => parseFloat(getComputedStyle(el).getPropertyValue("--u")) || 3;
+/** The smallest the words on a tag get, in screen pixels. */
+const FONT_MIN = 10;
+
+/** One wish on a gift tag, green, red and black in turn by `index`, at least `minHeight` screen pixels tall as turned. */
+export function GiftTag({ index, minHeight = 0, children }: { index: number; minHeight?: number; children: ReactNode }) {
+  const tagRef = useRef<HTMLLIElement>(null);
+  const wordsRef = useRef<HTMLParagraphElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  // Screen pixels a half pixel of the tag.
+  const [s, setS] = useState(3);
+  // The words' size in screen pixels, the biggest that fits the frame.
+  const [font, setFont] = useState(18);
+  useLayoutEffect(() => {
+    const tag = tagRef.current;
+    const words = wordsRef.current;
+    const text = textRef.current;
+    const list = tag?.parentElement;
+    if (!tag || !words || !text || !list) return;
+    const measure = () => {
+      const unit = unitOf(tag);
+      // A half pixel of the tag never under half the boxes' art pixel; the tag's size comes from the page, not the words.
+      const u = Math.ceil(unit / 2);
+      const widest = Math.max(u, Math.floor(list.clientWidth / turnedSize(1).w));
+      const size = Math.min(widest, Math.max(u, Math.ceil(minHeight / turnedSize(1).h)));
+      // The words shrink a pixel at a time until they fit the room christmas.css gives them (at that tag size).
+      const wasS = tag.style.getPropertyValue("--s");
+      const wasFont = words.style.fontSize;
+      tag.style.setProperty("--s", `${size}px`);
+      let best = FONT_MIN;
+      for (let px = Math.round(Math.max(18, 6.75 * unit)); px >= FONT_MIN; px--) {
+        words.style.fontSize = `${px}px`;
+        if (text.offsetHeight <= words.clientHeight && text.offsetWidth <= words.clientWidth) {
+          best = px;
+          break;
+        }
+      }
+      tag.style.setProperty("--s", wasS);
+      words.style.fontSize = wasFont;
+      setS(size);
+      setFont(best);
+    };
+    measure();
+    // Again once the pixel font is in: the words wrap differently in the one shown before it.
+    let live = true;
+    document.fonts?.ready.then(() => live && measure());
+    if (typeof ResizeObserver === "undefined") return () => void (live = false);
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  }, [children, minHeight]);
+  const w = TAG.w * s;
+  const h = TAG.h * s;
+  // Half of what the turned tag's bounds add on each side.
+  const turned = turnedSize(s);
+  const padX = (turned.w - w) / 2;
+  const padY = (turned.h - h) / 2;
+  const art = TAG_ART[index % TAG_ART.length];
+  return (
+    <li
+      ref={tagRef}
+      className="santa-tag"
+      style={{ width: w, height: h, margin: `${padY}px ${padX}px`, rotate: `${TAG.turn}deg`, "--s": `${s}px` } as CSSProperties}
+      title={typeof children === "string" ? children : undefined}
+    >
+      <img src={art.tag} alt="" aria-hidden className="santa-tag-art" />
+      <span aria-hidden className="santa-tag-eyelet" style={{ backgroundImage: `url("${art.eyelet}")` }} />
+      <p ref={wordsRef} className="santa-tag-words" style={{ fontSize: font }}>
+        <span ref={textRef}>{children}</span>
+      </p>
+    </li>
+  );
+}

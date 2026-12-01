@@ -18,7 +18,9 @@ Drawn in pixels to match the trees (their olive greens, bauble reds and candle g
 export, which the app uses. Edit the `.aseprite` and export the SVG again; save a redo as the next `_vN`.
 
 - `24x12garland_rope_v1`: the pine garland, repeating across (a gold light and a red berry in each 24 px).
-- `12x15bauble_red_v1`, `12x15bauble_gold_v1`: the baubles hanging from it (the red one also by "Hi …!").
+- `32x52gift_tag_green_v5`, `_red_`, `_black_`: the gift tag a wish is shown on (`GiftTag` in `Christmas.tsx`): `../140x14tagv2` exactly as drawn (green), and the same with its two greens swapped for reds or near-blacks. Shown at twice its size, turned 85 degrees to the left.
+- `22x13gift_tag_eyelet_green_v4`, `_red_`, `_black_`: v2's hole, and the string through it, curled round itself; laid over the tag turned a quarter to the right, its hole on the tag's.
+- `12x15bauble_red_v1`, `12x15bauble_gold_v1`: the baubles hanging from it.
 - `19x18star_v1`: the star in the garland's middle, beside the start page's title and by "You're drawing for …".
 - `40x38reindeer_v1` (standing), `40x38reindeer_walking_v1`: the reindeer on the snow, in the flat, simple style of a
   stock picture the user liked (not traced from it).
