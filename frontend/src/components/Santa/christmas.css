@@ -174,6 +174,28 @@
 }
 
 /*
+ * A member's own page's greeting ("Hi …!", "You're drawing for …") in the title's blackletter, on its grid of 24:
+ * "Hi" at 48, the line under it at 24 with the name back at 48.
+ */
+.santa-greeting {
+  font-family: "Jacquard 24", var(--font-pixel);
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 1;
+  color: #fbefd5;
+  text-shadow: 4px 4px 0 #8e1b1b;
+}
+.santa-greeting-small {
+  font-size: 24px;
+  text-shadow: 2px 2px 0 #8e1b1b;
+}
+.santa-greeting b {
+  font-size: 48px;
+  font-weight: 400;
+  text-shadow: 4px 4px 0 #8e1b1b;
+}
+
+/*
  * The start page's button: no box, only its word in the blackletter over pine branches (56x12 art pixels: 4x, 5x from a
  * small tablet up). Hovered, the word lifts; pressed, it goes down.
  */

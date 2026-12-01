@@ -16,6 +16,8 @@ export interface TileControls {
   dragTitle?: string;
   /** Minimizes the tile away (it can be brought back from the "Hidden" row under the grid); absent on tiles that can't be hidden. */
   onHide?: () => void;
+  /** What the minimize button says it does, where that is not hiding to the "Hidden" row (the Secret Santa page's box folds). */
+  hideTitle?: string;
   /** Folded to its band: only the band shows. */
   isCollapsed?: boolean;
   /** Folds the tile to its band, or opens it again: a click on the band that isn't on a button or field. Absent where it can't fold. */
@@ -123,8 +125,8 @@ export function TileFrame({ title, actions, tone = "blue", color, className = ""
               <button
                 type="button"
                 className="tile-button tile-button-min"
-                aria-label={`Hide ${controls.name}`}
-                title="Hide this box; bring it back from the Hidden row at the bottom of the page"
+                aria-label={controls.hideTitle ?? `Hide ${controls.name}`}
+                title={controls.hideTitle ?? "Hide this box; bring it back from the Hidden row at the bottom of the page"}
                 onClick={controls.onHide}
               />
             )}

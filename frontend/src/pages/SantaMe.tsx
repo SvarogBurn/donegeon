@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { BaubleIcon, ChristmasBackdrop, Garland, SnowField, StarIcon } from "../components/Santa/Christmas";
-import { TileFrame } from "../components/Tiles/TileFrame";
+import { TileControlsContext, TileFrame } from "../components/Tiles/TileFrame";
 import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useMe } from "../hooks/useAuth";
+import { readStored, writeStored } from "../lib/storage";
 import type { SantaJoined, SantaPage } from "../types";
 import { SANTA_RED } from "./SecretSanta";
 
@@ -31,6 +32,7 @@ export function SantaFrame({ children, wide = false }: { children: ReactNode; wi
 }
 
 const WISHLIST_MAX = 2000;
+const FOLDED_KEY = "donegeon.santaWishlistFolded";
 
 /** What they'd like, saved by itself as it is written (no button). */
 function Wishlist({ token, saved }: { token: string; saved: string }) {
@@ -61,7 +63,7 @@ function Drawn({ data, onGreen = false }: { data: SantaPage; onGreen?: boolean }
   if (!data.draws) return <p className={muted} data-santa-not-drawn>The names haven't been drawn yet. Come back to this link once they are.</p>;
   return (
     <div className="space-y-2" data-santa-draws={data.draws.name}>
-      <p>
+      <p className={onGreen ? "santa-greeting santa-greeting-small" : undefined}>
         <StarIcon />
         You're drawing for <b className="text-base">{data.draws.name}</b>
       </p>
@@ -130,6 +132,12 @@ function OnProfile({ token, data }: { token: string; data: SantaPage }) {
 export function SantaMePage() {
   const { token = "" } = useParams();
   const { data, error } = useSantaPage(token);
+  // The wishlist box folded to its band (its minimize button, or a click on the band), remembered on this device.
+  const [folded, setFolded] = useState(() => readStored(FOLDED_KEY) === "1");
+  const toggleFolded = () => {
+    writeStored(FOLDED_KEY, folded ? null : "1");
+    setFolded(!folded);
+  };
 
   if (error) return <SantaFrame><p className="text-center text-sm text-red-300">{error.message}</p></SantaFrame>;
   if (!data) return <SantaFrame><p className="santa-on-green text-center text-sm">Loading…</p></SantaFrame>;
@@ -137,17 +145,28 @@ export function SantaMePage() {
   return (
     <SantaFrame>
       <div className="santa-on-green space-y-3 text-center text-sm" data-santa-me={data.me.name}>
-        <p>
+        <p className="santa-greeting">
           <BaubleIcon />
           Hi {data.me.name}!
         </p>
         <Drawn data={data} onGreen />
       </div>
-      <TileFrame title="What would you like drawn?" color={SANTA_RED}>
-        <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
-        <Wishlist token={token} saved={data.me.wishlist} />
-        <NeedIdeas others={data.others} />
-      </TileFrame>
+      <TileControlsContext.Provider
+        value={{
+          name: "What would you like drawn?",
+          isPinned: false,
+          isCollapsed: folded,
+          onToggleCollapse: toggleFolded,
+          onHide: toggleFolded,
+          hideTitle: folded ? "Open this box" : "Fold this box to its band",
+        }}
+      >
+        <TileFrame title="What would you like drawn?" color={SANTA_RED}>
+          <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
+          <Wishlist token={token} saved={data.me.wishlist} />
+          <NeedIdeas others={data.others} />
+        </TileFrame>
+      </TileControlsContext.Provider>
       <OnProfile token={token} data={data} />
     </SantaFrame>
   );
