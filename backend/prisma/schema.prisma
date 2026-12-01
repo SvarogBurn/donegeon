@@ -511,6 +511,8 @@ model SantaGroup {
   code       String    @unique
   // When the names were drawn; null = not yet.
   assignedAt DateTime?
+  // Whether members may ask to draw someone by their wishlist before the draw (the organizer's switch).
+  wishPicks  Boolean   @default(true)
   createdAt  DateTime  @default(now())
 
   owner   User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -522,28 +524,53 @@ model SantaGroup {
 // One person in a Secret Santa group, by the name the organizer gave them (unique in the group, whatever the case).
 // `username` (a Donegeon account's, as typed) brings the group into that account's bell; `drawsId` is who they give to.
 model SantaMember {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   groupId     String
   name        String
   username    String?
   email       String?
-  token       String   @unique
+  token       String    @unique
   // What they would like to get (for a drawing group: what they'd like drawn), written on their own page.
   wishlist    String?
-  drawsId     String?  @unique
+  drawsId     String?   @unique
   // The wishlist of whom they draw as they last saw it ("" = none written); null = not looked at since the draw. When it
   // differs from that person's wishlist now, their own page says it changed.
   seenWish    String?
-  isOrganizer Boolean  @default(false)
-  position    Int      @default(0)
-  createdAt   DateTime @default(now())
+  // Before the draw: whose wishlist they asked to draw, and when (the first to ask for someone gets them at the draw).
+  wantsId     String?
+  wantedAt    DateTime?
+  // Set by the organizer before the draw: whom they will draw, whatever else is asked.
+  pairedId    String?   @unique
+  isOrganizer Boolean   @default(false)
+  position    Int       @default(0)
+  createdAt   DateTime  @default(now())
 
-  group   SantaGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  draws   SantaMember? @relation("SantaDraw", fields: [drawsId], references: [id], onDelete: SetNull)
-  drawnBy SantaMember? @relation("SantaDraw")
+  group    SantaGroup    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  draws    SantaMember?  @relation("SantaDraw", fields: [drawsId], references: [id], onDelete: SetNull)
+  drawnBy  SantaMember?  @relation("SantaDraw")
+  wants    SantaMember?  @relation("SantaWant", fields: [wantsId], references: [id], onDelete: SetNull)
+  wantedBy SantaMember[] @relation("SantaWant")
+  paired   SantaMember?  @relation("SantaPair", fields: [pairedId], references: [id], onDelete: SetNull)
+  pairedBy SantaMember?  @relation("SantaPair")
+  // Whom they won't draw, and who won't draw them (set by the organizer).
+  excludes   SantaExclusion[] @relation("SantaExcludes")
+  excludedBy SantaExclusion[] @relation("SantaExcluded")
 
   @@index([groupId])
   @@index([username])
+  @@index([wantsId])
+}
+
+// The organizer's "giver won't draw getter", before the draw.
+model SantaExclusion {
+  giverId  String
+  getterId String
+
+  giver  SantaMember @relation("SantaExcludes", fields: [giverId], references: [id], onDelete: Cascade)
+  getter SantaMember @relation("SantaExcluded", fields: [getterId], references: [id], onDelete: Cascade)
+
+  @@id([giverId, getterId])
+  @@index([getterId])
 }
 
 // A note of its own, not on any task: written on the Notes page. It can sit in one of the Notes page's folders

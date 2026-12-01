@@ -357,9 +357,9 @@ html[data-calm] .santa-hang {
   image-rendering: pixelated;
 }
 /*
- * The string (the eyelet art, 44x26, at the tag's pixel size, --s), turned a quarter to the right round its middle,
- * which sits at the tag's (31, -4): its dark hole then lands on the tag's hole (a circle round (31.5, 11)). The
- * eyelet's pixel (x, y) lands on the tag's (43 - y, x - 26).
+ * The string (the eyelet art, 22x13, each of its pixels 2x2 of the tag's, --s), turned a quarter to the right round its
+ * middle, which sits at the tag's (31, -4): its dark hole then lands on the tag's hole (pixels 28 to 35 across, 8 to 13
+ * down).
  */
 .santa-tag-eyelet {
   position: absolute;
@@ -425,4 +425,53 @@ html[data-calm] .santa-tag {
   border-width: 16px;
   border-image: url("../../../../assets/news/48x48hand_edge_white_v1.svg") 8 fill / 16px repeat;
   image-rendering: pixelated;
+}
+
+/* The organizer's draw rules (SantaGroup's DrawRules); the switch is the app's pixel slider (.kind-switch, index.css). */
+/* "Won't draw": a field that opens the list to tick, its names or a hint, and an arrow at the end. */
+.santa-pick-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.santa-pick-field:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The popup's list to tick: a row a person, lit when ticked, on the popup's green. */
+.santa-popup-form {
+  align-items: stretch;
+  text-align: left;
+}
+.santa-popup-form > .santa-greeting {
+  text-align: center;
+}
+.santa-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.santa-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 2px solid transparent;
+  background: rgb(255 255 255 / 0.06);
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+}
+.santa-check-row.is-checked {
+  border-color: #fbefd5;
+  background: rgb(251 239 213 / 0.16);
+  color: #fbefd5;
+}
+.santa-check-row.is-disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.santa-popup .pixel-check > .nes-checkbox + span::before {
+  color: #fbefd5;
 }

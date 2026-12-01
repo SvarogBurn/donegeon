@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { DeleteOrKeep } from "../components/DeleteOrKeep";
+import { PixelCheckbox } from "../components/PixelCheckbox";
 import { TileFrame } from "../components/Tiles/TileFrame";
-import { useDeleteSantaGroup, useDrawNames, useRemoveSantaMember, useSantaGroup, useSantaSaves, useUndoDraw } from "../hooks/santa";
+import { useDeleteSantaGroup, useDrawNames, useRemoveSantaMember, useSantaGroup, useSantaSaves, useSetSantaGroup, useSetSantaRules, useUndoDraw } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
+import { sliderIn } from "../lib/frameTones";
 import type { SantaGroup, SantaMember } from "../types";
 import { drawnText, SANTA_RED } from "./SecretSanta";
 
@@ -11,12 +14,6 @@ import { drawnText, SANTA_RED } from "./SecretSanta";
 export const memberLink = (token: string) => `${window.location.origin}/secretsanta/me/${token}`;
 /** The group's link: the organizer's page for them, the name to type for everyone else. */
 export const groupLink = (code: string) => `${window.location.origin}/secretsanta/${code}`;
-
-/** A mail in the organizer's own mail app, ready to send: the server sends none. */
-function mailTo(member: SantaMember) {
-  const body = `Hi ${member.name}!\n\nYou're in a Secret Santa. Open your own link to see who you drew and to write what you'd like to get:\n\n${memberLink(member.token)}\n\nKeep the link to yourself: it's yours.`;
-  return `mailto:${encodeURIComponent(member.email ?? "")}?subject=${encodeURIComponent("Secret Santa")}&body=${encodeURIComponent(body)}`;
-}
 
 /** Copies a text and says so on the button for a moment. */
 function CopyButton({ text, label = "Copy link", ...rest }: { text: string; label?: string; [data: `data-${string}`]: string }) {
@@ -84,8 +81,7 @@ function AutoInput({ value, onSave, delay, required, onEnter, ...rest }: { value
 
 /**
  * One person: their name, saved as it is typed. A row with no person yet (the last one) adds them once a name is typed
- * in it, then goes on changing that same person. The rest (their own link, a Donegeon username, an email) is folded
- * away.
+ * in it, then goes on changing that same person. The rest (their own link, a Donegeon username) is folded away.
  */
 function PersonRow({ group, member, onAdded, onRemoved, onEnter }: { group: SantaGroup; member: SantaMember | null; onAdded?: (id: string) => void; onRemoved?: () => void; onEnter: (input: HTMLInputElement) => void }) {
   const saves = useSantaSaves();
@@ -100,7 +96,7 @@ function PersonRow({ group, member, onAdded, onRemoved, onEnter }: { group: Sant
     addedId.current = added.id;
     onAdded?.(added.id);
   }
-  const save = (change: { username?: string; email?: string }) => saves.edit({ id: group.id, memberId: member!.id, ...change });
+  const save = (change: { username?: string }) => saves.edit({ id: group.id, memberId: member!.id, ...change });
 
   return (
     <li className="space-y-1 border-t border-stone-200 py-2 first:border-t-0 dark:border-stone-800" data-santa-member={member?.name} {...(!member && !addedId.current && { "data-santa-new-row": "" })}>
@@ -122,28 +118,17 @@ function PersonRow({ group, member, onAdded, onRemoved, onEnter }: { group: Sant
       </div>
       {member && (
         <details className="text-xs" data-santa-more={member.name}>
-          <summary className="cursor-pointer text-stone-500">Their own link · username · email</summary>
+          <summary className="cursor-pointer text-stone-500">Their own link · username</summary>
           <div className="mt-2 space-y-2 pl-3">
             <div className="flex flex-wrap items-center gap-2">
               <code className="min-w-0 truncate">{memberLink(member.token)}</code>
               <CopyButton text={memberLink(member.token)} data-santa-copy={member.name} />
-              {member.email && (
-                <a className="nes-btn btn-small" href={mailTo(member)} data-santa-mail={member.name}>
-                  Mail link
-                </a>
-              )}
             </div>
-            <p className="text-stone-500">Optional: a Donegeon username puts whom they drew in their bell and on their profile, where they can write their wishlist too; an email gives a Mail link button.</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <label className="space-y-0.5">
-                <span className="text-stone-500">Donegeon username</span>
-                <AutoInput value={member.username ?? ""} onSave={(username) => save({ username })} maxLength={30} autoCapitalize="none" data-santa-username={member.name} />
-              </label>
-              <label className="space-y-0.5">
-                <span className="text-stone-500">Email</span>
-                <AutoInput value={member.email ?? ""} onSave={(email) => save({ email })} delay={null} type="email" maxLength={200} data-santa-email={member.name} />
-              </label>
-            </div>
+            <p className="text-stone-500">Optional: a Donegeon username puts whom they drew in their bell and on their profile, where they can write their wishlist too.</p>
+            <label className="block max-w-xs space-y-0.5">
+              <span className="text-stone-500">Donegeon username</span>
+              <AutoInput value={member.username ?? ""} onSave={(username) => save({ username })} maxLength={30} autoCapitalize="none" data-santa-username={member.name} />
+            </label>
           </div>
         </details>
       )}
@@ -198,6 +183,169 @@ function People({ group }: { group: SantaGroup }) {
   );
 }
 
+/** The wishlist switch's track while off. */
+const SWITCH_OFF = "#a8a29e";
+
+/** "Ana, Bo and Cy". */
+const namesText = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/**
+ * Whom one person won't draw, ticked in a list of everyone else, over the page (as the note on a member's own page,
+ * SantaMe's WishChanged). Saved only with Save; Escape, the shade or Cancel leave it as it was. The one they are set to
+ * draw can't be ticked.
+ */
+function ExcludePopup({ group, member, onClose }: { group: SantaGroup; member: SantaMember; onClose: () => void }) {
+  const setRules = useSetSantaRules();
+  const [ticked, setTicked] = useState(() => new Set(member.excludes));
+  const others = group.members.filter((other) => other.id !== member.id);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const toggle = (id: string) =>
+    setTicked((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const save = () => setRules.mutate({ id: group.id, memberId: member.id, excludes: others.filter((other) => ticked.has(other.id)).map((other) => other.id) }, { onSuccess: onClose });
+  return createPortal(
+    <div className="santa-popup-shade" onClick={onClose} data-santa-exclude-popup={member.name}>
+      <div role="dialog" aria-modal="true" aria-labelledby="santa-exclude-title" className="santa-popup santa-popup-form" onClick={(e) => e.stopPropagation()}>
+        <p id="santa-exclude-title" className="santa-greeting santa-greeting-small">
+          {member.name} won't draw
+        </p>
+        <ul className="santa-check-list">
+          {others.map((other) => {
+            const paired = member.pairedId === other.id;
+            return (
+              <li key={other.id}>
+                <label className={`santa-check-row ${ticked.has(other.id) ? "is-checked" : ""} ${paired ? "is-disabled" : ""}`}>
+                  <PixelCheckbox small checked={ticked.has(other.id)} disabled={paired} onChange={() => toggle(other.id)} data-santa-exclude={other.name} />
+                  <span className="min-w-0 flex-1 truncate">{other.name}</span>
+                  {paired && <span className="text-xs opacity-75">(will draw)</span>}
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        {setRules.error && <p className="text-sm text-red-300">{setRules.error.message}</p>}
+        <div className="flex w-full gap-2">
+          <button type="button" className="nes-btn btn-small flex-1" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="nes-btn is-primary btn-small flex-1" disabled={setRules.isPending} onClick={save} data-santa-exclude-save>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** One person's rules: whom they will draw (anyone, or one picked), and whom they won't (opens ExcludePopup). */
+function RuleRow({ group, member, locked }: { group: SantaGroup; member: SantaMember; locked: boolean }) {
+  const setRules = useSetSantaRules();
+  const [excluding, setExcluding] = useState(false);
+  const others = group.members.filter((other) => other.id !== member.id);
+  const nameOf = (id: string) => group.members.find((other) => other.id === id)?.name ?? "";
+  const drawnBy = (id: string) => group.members.find((other) => other.id !== member.id && other.pairedId === id);
+  const excluded = member.excludes.map(nameOf).filter(Boolean);
+  return (
+    <li className="space-y-2 border-t border-stone-200 py-3 first:border-t-0 dark:border-stone-800" data-santa-rules={member.name}>
+      <label className="block space-y-1">
+        <span className="font-semibold">{member.name} will draw</span>
+        <select
+          className="nes-input input w-full !py-1 text-sm"
+          value={member.pairedId ?? ""}
+          disabled={locked || setRules.isPending}
+          onChange={(e) => setRules.mutate({ id: group.id, memberId: member.id, pairedId: e.target.value || null })}
+          data-santa-paired={member.name}
+        >
+          <option value="">Anyone</option>
+          {others.map((other) => {
+            const taken = drawnBy(other.id);
+            return (
+              <option key={other.id} value={other.id} disabled={!!taken || member.excludes.includes(other.id)}>
+                {other.name}
+                {taken ? ` (drawn by ${taken.name})` : member.excludes.includes(other.id) ? " (won't draw)" : ""}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      <div className="space-y-1">
+        <span className="block font-semibold">{member.name} won't draw</span>
+        <button type="button" className="nes-input input santa-pick-field" disabled={locked} onClick={() => setExcluding(true)} data-santa-excludes={member.name}>
+          <span className={`min-w-0 flex-1 truncate ${excluded.length ? "" : "text-stone-500"}`}>{excluded.length ? namesText(excluded) : "Select names to exclude"}</span>
+          <span aria-hidden>›</span>
+        </button>
+      </div>
+      {setRules.error && <p className="text-xs text-red-600">{setRules.error.message}</p>}
+      {excluding && <ExcludePopup group={group} member={member} onClose={() => setExcluding(false)} />}
+    </li>
+  );
+}
+
+/**
+ * The organizer's rules for the draw, before it: whether members may ask to draw a wishlist (a switch), and who will
+ * draw whom or won't (folded away, open once any is set). The words are my drafts.
+ */
+function DrawRules({ group }: { group: SantaGroup }) {
+  const setGroup = useSetSantaGroup();
+  const locked = !!group.assignedAt;
+  const anyRule = group.members.some((member) => member.pairedId || member.excludes.length);
+  // Open at first when any rule is set; after that, as the organizer leaves it.
+  const [openAtFirst] = useState(anyRule);
+  const switchColor = group.wishPicks ? SANTA_RED : SWITCH_OFF;
+  return (
+    <TileFrame title="Draw rules" color={SANTA_RED}>
+      <div className="space-y-3 text-sm" data-santa-draw-rules>
+        {locked && <p className="text-xs text-stone-500">Undo the draw first to change these.</p>}
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p id="santa-wish-picks" className="font-semibold">Let people pick whom they draw by wishlist</p>
+            <p className="text-xs text-stone-500">
+              {group.wishPicks ? "On: on their own page, everyone can ask to draw a wishlist they like. Whoever asks first gets that person." : "Off: nobody can ask to draw a wishlist; the draw only follows your rules below."}
+            </p>
+          </div>
+          {/* The app's pixel slider (assets/buttons/20x10slider_*, as the lists' Task / Reward switch): red and on the right
+              when on, grey and on the left when off. data-kind only borrows that switch's knob position. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={group.wishPicks}
+            aria-labelledby="santa-wish-picks"
+            className="kind-switch mt-1 disabled:cursor-default disabled:opacity-50"
+            data-kind={group.wishPicks ? "reward" : "task"}
+            style={{ backgroundImage: sliderIn(switchColor), "--tone": switchColor } as CSSProperties}
+            disabled={locked || setGroup.isPending}
+            onClick={() => setGroup.mutate({ id: group.id, wishPicks: !group.wishPicks })}
+            data-santa-wish-picks={group.wishPicks ? "on" : "off"}
+          >
+            <span />
+          </button>
+        </div>
+        <details className="border-t border-stone-200 pt-3 dark:border-stone-800" open={openAtFirst || undefined}>
+          <summary className="cursor-pointer font-semibold">Pairs and exclusions (optional)</summary>
+          <p className="mt-1 text-xs text-stone-500">Set who will draw whom, or who won't draw someone (their partner, say). The draw keeps these, before anyone's wishlist pick.</p>
+          {group.members.length < 2 ? (
+            <p className="mt-2 text-xs text-stone-500">Add people first.</p>
+          ) : (
+            <ul className="mt-1">
+              {group.members.map((member) => (
+                <RuleRow key={member.id} group={group} member={member} locked={locked} />
+              ))}
+            </ul>
+          )}
+        </details>
+      </div>
+    </TileFrame>
+  );
+}
+
 /**
  * The organizer's page, at the group's own link (/secretsanta/<code>): the link to share, everyone in the group (each
  * name saved as it is typed), and the draw. It never shows who drew whom, so the organizer can play too. The words are
@@ -216,6 +364,7 @@ export function SantaOrganizer({ id }: { id: string }) {
   const me = group.members.find((member) => member.isOrganizer);
   const tooFew = group.members.length < 3;
   const link = groupLink(group.code);
+  const anyRule = group.members.some((member) => member.pairedId || member.excludes.length);
 
   return (
     <div className="space-y-4" data-santa-page="">
@@ -239,12 +388,14 @@ export function SantaOrganizer({ id }: { id: string }) {
         </div>
       </TileFrame>
 
+      <DrawRules group={group} />
+
       <TileFrame title="The draw" color={SANTA_RED}>
         <div className="space-y-3 text-sm" data-santa-draw>
           <p data-santa-drawn={group.assignedAt ? "yes" : "no"}>{drawnText(group.assignedAt)}.</p>
           {asking === "draw" ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span>Draw the names now? Everyone gets someone at random, never themselves.</span>
+              <span>Draw the names now? Everyone gets someone at random, never themselves{anyRule ? ", following your pairs and exclusions" : ""}.</span>
               <button type="button" className="nes-btn is-primary btn-small" data-santa-draw-yes onClick={() => (draw.mutate(group.id), setAsking(null))}>
                 Draw
               </button>

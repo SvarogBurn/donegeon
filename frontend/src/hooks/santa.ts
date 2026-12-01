@@ -19,10 +19,13 @@ const useSantaChange = <TArgs, TResult>(change: (args: TArgs) => Promise<TResult
 export const useStartSantaGroup = () => useSantaChange(santaApi.startSantaGroup, true);
 export const useDeleteSantaGroup = () => useSantaChange(santaApi.deleteSantaGroup);
 export const useRemoveSantaMember = () => useSantaChange(santaApi.removeSantaMember);
+export const useSetSantaGroup = () => useSantaChange(santaApi.setSantaGroup);
+export const useSetSantaRules = () => useSantaChange(santaApi.setSantaRules, true);
 export const useDrawNames = () => useSantaChange(santaApi.drawNames);
 export const useUndoDraw = () => useSantaChange(santaApi.undoDraw);
 export const useFindMe = () => useSantaChange(santaApi.findMe, true);
 export const useSeenWishlist = () => useSantaChange(santaApi.seenWishlist, true);
+export const useWantToDraw = () => useSantaChange(santaApi.wantToDraw, true);
 export const useClaimSantaPage = () => useSantaChange(santaApi.claimSantaPage, true);
 
 /**

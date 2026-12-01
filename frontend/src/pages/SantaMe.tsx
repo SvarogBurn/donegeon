@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router";
 import { ChristmasBackdrop, GiftTag, Garland, SnowField, StarIcon } from "../components/Santa/Christmas";
 import { TileFrame } from "../components/Tiles/TileFrame";
-import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas, useSeenWishlist } from "../hooks/santa";
+import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas, useSeenWishlist, useWantToDraw } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useMe } from "../hooks/useAuth";
 import { readStored, writeStored } from "../lib/storage";
@@ -145,22 +145,57 @@ function WishChanged({ token, data }: { token: string; data: SantaPage }) {
   );
 }
 
-/** Everyone else's wishlist, with no names, folded away. */
-function NeedIdeas({ others }: { others: string[] }) {
+const TAKEN_NOTE = "Someone already asked for this one. You can still ask, in case they change their mind.";
+
+/**
+ * Everyone else's wishlist, with no names, folded away. Before the draw, if the organizer allows it, one of them can be
+ * asked for: whoever asks first for a wishlist draws its writer (one each; asking for another replaces it). The words
+ * are my drafts.
+ */
+function NeedIdeas({ token, data }: { token: string; data: SantaPage }) {
+  const want = useWantToDraw();
+  const { others } = data;
+  // Only before the draw, and while the organizer lets people pick.
+  const asking = !data.group.assignedAt && data.group.wishPicks;
+  const ask = (id: string | null) => want.mutate({ token, id });
+  // Asked for someone whose wishlist is empty now, so it isn't among these.
+  const emptied = asking && data.me.wants && !others.some((other) => other.mine);
   return (
     <details className="mt-3 text-sm" data-santa-others>
-      <summary className="cursor-pointer text-xs text-stone-500">Need ideas? Here's what other people have written</summary>
+      <summary className="cursor-pointer text-xs text-stone-500">{asking ? "Need ideas? Here's what other people have written (you can ask to draw one)" : "Need ideas? Here's what other people have written"}</summary>
+      {asking && <p className="mt-2 text-xs text-stone-500">Like one? Ask to draw it: if you're the first to ask, you'll most likely get that person when the names are drawn.</p>}
+      {emptied && (
+        <div className="mt-2 space-y-1 text-xs" data-santa-wanted>
+          <p>You asked to draw someone whose wishlist is empty now.{data.me.wants!.taken && ` ${TAKEN_NOTE}`}</p>
+          <button type="button" className="nes-btn btn-small" disabled={want.isPending} onClick={() => ask(null)}>
+            Take it back
+          </button>
+        </div>
+      )}
       {others.length === 0 ? (
         <p className="mt-2 text-xs text-stone-500">Nobody else has written theirs yet.</p>
       ) : (
         <ul className="mt-2 space-y-2">
-          {others.map((wish, i) => (
-            <li key={i} className="border-l-4 border-stone-300 pl-3 whitespace-pre-wrap dark:border-stone-600">
-              {wish}
+          {others.map((other) => (
+            <li
+              key={other.id}
+              className={`border-l-4 pl-3 ${asking && other.mine ? "border-emerald-600" : "border-stone-300 dark:border-stone-600"}`}
+              {...(asking && other.mine && { "data-santa-wanted": "" })}
+            >
+              <div className="whitespace-pre-wrap">{other.wishlist}</div>
+              {asking && (
+                <div className="mt-1 space-y-1 text-xs">
+                  {other.taken && <p className="text-stone-500">{TAKEN_NOTE}</p>}
+                  <button type="button" className="nes-btn btn-small" disabled={want.isPending} onClick={() => ask(other.mine ? null : other.id)} data-santa-want={other.mine ? "mine" : ""}>
+                    {other.mine ? "Reserved. Take it back?" : "I'd like to draw this!"}
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {want.error && <p className="mt-2 text-xs text-red-600">{want.error.message}</p>}
     </details>
   );
 }
@@ -231,7 +266,7 @@ export function SantaMePage() {
         <p className="text-base font-semibold">What would YOU like drawn as your gift?</p>
         <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
         <Wishlist token={token} saved={data.me.wishlist} />
-        <NeedIdeas others={data.others} />
+        <NeedIdeas token={token} data={data} />
       </section>
       <OnProfile token={token} data={data} />
       <WishChanged token={token} data={data} />
@@ -255,7 +290,7 @@ function ProfileSanta({ joined, many }: { joined: SantaJoined; many: boolean }) 
           <div className="space-y-1">
             <p className="text-xs">Your wishlist (whoever drew you sees it)</p>
             <Wishlist token={joined.token} saved={data.me.wishlist} />
-            <NeedIdeas others={data.others} />
+            <NeedIdeas token={joined.token} data={data} />
           </div>
         </>
       )}

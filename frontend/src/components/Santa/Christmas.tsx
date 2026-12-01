@@ -8,12 +8,12 @@ import baubleGold from "../../../../assets/christmas/drawn/12x15bauble_gold_v1.s
 import star from "../../../../assets/christmas/drawn/19x18star_v1.svg";
 import reindeer from "../../../../assets/christmas/drawn/40x38reindeer_v1.svg";
 import reindeerWalking from "../../../../assets/christmas/drawn/40x38reindeer_walking_v1.svg";
-import tagGreen from "../../../../assets/christmas/drawn/64x104gift_tag_green_v6.svg";
-import tagRed from "../../../../assets/christmas/drawn/64x104gift_tag_red_v6.svg";
-import tagBlack from "../../../../assets/christmas/drawn/64x104gift_tag_black_v6.svg";
-import eyeletGreen from "../../../../assets/christmas/drawn/44x26gift_tag_eyelet_green_v5.svg";
-import eyeletRed from "../../../../assets/christmas/drawn/44x26gift_tag_eyelet_red_v5.svg";
-import eyeletBlack from "../../../../assets/christmas/drawn/44x26gift_tag_eyelet_black_v5.svg";
+import tagGreen from "../../../../assets/christmas/drawn/64x104gift_tag_green_v7.svg";
+import tagRed from "../../../../assets/christmas/drawn/64x104gift_tag_red_v7.svg";
+import tagBlack from "../../../../assets/christmas/drawn/64x104gift_tag_black_v7.svg";
+import eyeletGreen from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_green_v4.svg";
+import eyeletRed from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_red_v4.svg";
+import eyeletBlack from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet_black_v4.svg";
 
 /*
  * The Secret Santa pages' Christmas, in one style: the animated tree pack's two big trees (assets/christmas/trees-animated,
@@ -167,14 +167,14 @@ export const StarIcon = () => (
 
 
 /*
- * The gift tags the wishes are on: assets/christmas/drawn/64x104gift_tag_*_v6 (the hole at the top, a gold ring
- * round it), in red, green and black, drawn at twice v5's resolution (v5 was assets/christmas/140x14tagv2, 32x52), so
- * the sizes here are its pixels (64x104). Drawn a whole number of screen pixels an art pixel, never under half the
+ * The gift tags the wishes are on: assets/christmas/drawn/64x104gift_tag_*_v7 (the hole at the top), in red, green
+ * and black: v5's plain look (assets/christmas/140x14tagv2, 32x52) drawn at twice its resolution, so the sizes here
+ * are its pixels (64x104). Drawn a whole number of screen pixels an art pixel, never under half the
  * boxes' --u, and, as turned, at least `minHeight` tall on the screen (but no wider than the list). The tag's size
  * never depends on its words: they are centred in the gold frame below the hole and shrink (from half as big again as
  * the boxes' titles, down to FONT_MIN) until they fit; past that they are cut off and the whole wish is the tag's
- * tooltip. The string is the eyelet art (44x26gift_tag_eyelet_*_v5, at the tag's pixel size), turned a quarter to the
- * right so its hole sits on the tag's. Each tag is turned 85 degrees to the left, string and words too, round the tag's
+ * tooltip. The string is the eyelet art (22x13gift_tag_eyelet_*_v4, each of its pixels 2x2 of the tag's), turned a
+ * quarter to the right so its hole sits on the tag's. Each tag is turned 85 degrees to the left, string and words too, round the tag's
  * own middle (the string is out of its box, so the tag is what is centred), with room round it for the turned corners.
  * The words run down the tag from the string (written top to bottom on it), so once it is turned they read left to
  * right.

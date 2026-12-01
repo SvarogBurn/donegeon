@@ -171,9 +171,147 @@ describe("secret santa", () => {
     await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "Zebras" });
     await link.call("PUT", `/santa-link/me/${bo.token}/wishlist`, { wishlist: "A frog knight" });
     const page = (await link.call("GET", `/santa-link/me/${ana.token}`)).body;
-    expect(page.others).toEqual(["A frog knight"]);
-    expect((await link.call("GET", `/santa-link/me/${cy.token}`)).body.others).toEqual(["A frog knight", "Zebras"]);
+    const wishes = (others: { wishlist: string }[]) => others.map((other) => other.wishlist);
+    expect(wishes(page.others)).toEqual(["A frog knight"]);
+    expect(wishes((await link.call("GET", `/santa-link/me/${cy.token}`)).body.others)).toEqual(["A frog knight", "Zebras"]);
     expect(JSON.stringify(page)).not.toMatch(/Bo/);
+  });
+
+  /** The key of `wishlist` on `token`'s own page, to ask for it by. */
+  async function keyOf(link: Awaited<ReturnType<typeof person>>, token: string, wishlist: string) {
+    const others = (await link.call("GET", `/santa-link/me/${token}`)).body.others as { id: string; wishlist: string; mine: boolean; taken: boolean }[];
+    return others.find((other) => other.wishlist === wishlist)!;
+  }
+
+  it("whoever asks first for a wishlist draws its writer; later askers are told it's taken", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy", "Di"]);
+    const link = await person(false);
+    const [ana, bo, cy] = group.members;
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "A dragon in a teacup" });
+
+    const forBo = await keyOf(link, bo.token, "A dragon in a teacup");
+    expect(forBo).toMatchObject({ mine: false, taken: false });
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: forBo.id })).body).toEqual({ taken: false });
+    const forCy = await keyOf(link, cy.token, "A dragon in a teacup");
+    // Each page has its own key, so none of them is a member's id.
+    expect(forCy.id).not.toBe(forBo.id);
+    expect(group.members.map((member) => member.id)).not.toContain(forCy.id);
+    expect(forCy).toMatchObject({ mine: false, taken: true });
+    expect((await link.call("PUT", `/santa-link/me/${cy.token}/want`, { id: forCy.id })).body).toEqual({ taken: true });
+    expect(await keyOf(link, cy.token, "A dragon in a teacup")).toMatchObject({ mine: true, taken: true });
+    // Asking again keeps Bo's place.
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: forBo.id })).body).toEqual({ taken: false });
+    expect(await keyOf(link, bo.token, "A dragon in a teacup")).toMatchObject({ mine: true, taken: false });
+
+    expect((await organizer.call("POST", `/santa/${group.id}/assign`)).status).toBe(200);
+    expect((await link.call("GET", `/santa-link/me/${bo.token}`)).body.draws.name).toBe("Ana");
+    expect((await link.call("GET", `/santa-link/me/${cy.token}`)).body.draws.name).not.toBe("Ana");
+    // Once drawn, no more asking.
+    expect((await link.call("PUT", `/santa-link/me/${cy.token}/want`, { id: null })).status).toBe(409);
+  });
+
+  it("taking a wish back lets the next one who asked draw that person", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy"]);
+    const link = await person(false);
+    const [ana, bo, cy] = group.members;
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "Zebras" });
+    await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: (await keyOf(link, bo.token, "Zebras")).id });
+    await link.call("PUT", `/santa-link/me/${cy.token}/want`, { id: (await keyOf(link, cy.token, "Zebras")).id });
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: null })).body).toEqual({ taken: false });
+    expect(await keyOf(link, cy.token, "Zebras")).toMatchObject({ mine: true, taken: false });
+    expect((await link.call("GET", `/santa-link/me/${cy.token}`)).body.me.wants).toEqual({ wishlist: "Zebras", taken: false });
+    // The wishlist emptied: still asked for.
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "" });
+    expect((await link.call("GET", `/santa-link/me/${cy.token}`)).body.me.wants).toEqual({ wishlist: "", taken: false });
+    await organizer.call("POST", `/santa/${group.id}/assign`);
+    expect((await link.call("GET", `/santa-link/me/${cy.token}`)).body.draws.name).toBe("Ana");
+  });
+
+  it("a wish is only for someone else's wishlist on this page", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy"]);
+    const link = await person(false);
+    const [ana, bo] = group.members;
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "Zebras" });
+    const forBo = await keyOf(link, bo.token, "Zebras");
+    // Another page's key, a member's id, nonsense: none of them is a wishlist here.
+    expect((await link.call("PUT", `/santa-link/me/${group.members[2].token}/want`, { id: forBo.id })).status).toBe(404);
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: ana.id })).status).toBe(404);
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: "nope" })).status).toBe(404);
+  });
+
+  it("the organizer's pairs and exclusions are kept by every draw", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy", "Di", "Ed"]);
+    const link = await person(false);
+    const [ana, bo, cy, di, ed] = group.members;
+    const rules = (member: Member, body: unknown) => organizer.call("PATCH", `/santa/${group.id}/members/${member.id}/rules`, body);
+    expect((await rules(ana, { pairedId: bo.id })).status).toBe(204);
+    expect((await rules(cy, { excludes: [di.id, ed.id] })).status).toBe(204);
+    const page = (await organizer.call("GET", `/santa/${group.id}`)).body as { members: Array<Member & { pairedId: string | null; excludes: string[] }> };
+    expect(page.members.find((member) => member.id === ana.id)).toMatchObject({ pairedId: bo.id, excludes: [] });
+    expect(page.members.find((member) => member.id === cy.id)?.excludes.sort()).toEqual([di.id, ed.id].sort());
+    // The members never learn of the organizer's rules: Bo, set for Ana, is free to ask for on Cy's page.
+    await link.call("PUT", `/santa-link/me/${bo.token}/wishlist`, { wishlist: "Socks" });
+    const forCy = await keyOf(link, cy.token, "Socks");
+    expect(forCy).toMatchObject({ taken: false });
+    expect((await link.call("PUT", `/santa-link/me/${cy.token}/want`, { id: forCy.id })).body).toEqual({ taken: false });
+    expect(await keyOf(link, cy.token, "Socks")).toMatchObject({ mine: true, taken: false });
+    expect(JSON.stringify((await link.call("GET", `/santa-link/me/${cy.token}`)).body)).not.toMatch(/paired|exclu/i);
+
+    for (let round = 0; round < 5; round++) {
+      expect((await organizer.call("POST", `/santa/${group.id}/assign`)).status).toBe(200);
+      expect((await link.call("GET", `/santa-link/me/${ana.token}`)).body.draws.name).toBe("Bo");
+      expect(["Ana", "Bo"]).toContain((await link.call("GET", `/santa-link/me/${cy.token}`)).body.draws.name);
+      // Drawn: the rules stay as they are.
+      expect((await rules(ana, { pairedId: null })).status).toBe(409);
+      expect((await organizer.call("PATCH", `/santa/${group.id}`, { wishPicks: false })).status).toBe(409);
+      expect((await organizer.call("POST", `/santa/${group.id}/unassign`)).status).toBe(204);
+    }
+    // Taken out, they leave no rules behind.
+    expect((await organizer.call("DELETE", `/santa/${group.id}/members/${di.id}`)).status).toBe(204);
+    expect((await organizer.call("GET", `/santa/${group.id}`)).body.members.find((member: Member) => member.id === cy.id).excludes).toEqual([ed.id]);
+  });
+
+  it("refuses pairs and exclusions that can't be kept", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy", "Di"]);
+    const [ana, bo, cy, di] = group.members;
+    const rules = (member: Member, body: unknown) => organizer.call("PATCH", `/santa/${group.id}/members/${member.id}/rules`, body);
+    expect((await rules(ana, { pairedId: ana.id })).status).toBe(400);
+    expect((await rules(ana, { excludes: [ana.id] })).status).toBe(400);
+    expect((await rules(ana, { pairedId: "nope" })).status).toBe(404);
+    expect((await rules(ana, { pairedId: bo.id, excludes: [bo.id] })).status).toBe(409);
+    expect((await rules(ana, { pairedId: bo.id })).status).toBe(204);
+    // Bo is Ana's already.
+    expect((await rules(cy, { pairedId: bo.id })).status).toBe(409);
+    // Bo → Ana would leave Cy and Di to each other only.
+    expect((await rules(bo, { pairedId: ana.id })).status).toBe(409);
+    // Ana excluding everyone but Bo is fine (she draws Bo); Di excluding everyone is not.
+    expect((await rules(ana, { excludes: [cy.id, di.id] })).status).toBe(204);
+    expect((await rules(di, { excludes: [ana.id, bo.id, cy.id] })).status).toBe(409);
+    // A group of others can't change this one's people.
+    const other = await groupOf(await person(), ["Eve", "Fay", "Gus"]);
+    expect((await rules(ana, { excludes: [other.members[1].id] })).status).toBe(404);
+  });
+
+  it("with the organizer's switch off, nobody can ask to draw a wishlist, and old asks don't count", async () => {
+    const organizer = await person();
+    const group = await groupOf(organizer, ["Ana", "Bo", "Cy", "Di"]);
+    const link = await person(false);
+    const [ana, bo] = group.members;
+    await link.call("PUT", `/santa-link/me/${ana.token}/wishlist`, { wishlist: "Zebras" });
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: (await keyOf(link, bo.token, "Zebras")).id })).status).toBe(200);
+    expect((await organizer.call("PATCH", `/santa/${group.id}`, { wishPicks: false })).status).toBe(204);
+    expect((await organizer.call("GET", `/santa/${group.id}`)).body.wishPicks).toBe(false);
+    expect((await link.call("GET", `/santa-link/me/${bo.token}`)).body.group.wishPicks).toBe(false);
+    const forCy = await keyOf(link, group.members[2].token, "Zebras");
+    expect((await link.call("PUT", `/santa-link/me/${group.members[2].token}/want`, { id: forCy.id })).status).toBe(409);
+    // Taking one back still works.
+    expect((await link.call("PUT", `/santa-link/me/${bo.token}/want`, { id: null })).status).toBe(200);
+    expect((await organizer.call("PATCH", `/santa/${group.id}`, { wishPicks: true })).status).toBe(204);
   });
 
   it("the group's link gives a member's own link for their name, whatever the case", async () => {

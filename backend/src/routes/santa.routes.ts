@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { HttpError, notFound } from "../lib/httpError.js";
@@ -5,7 +6,7 @@ import { LoginLimit } from "../lib/loginLimit.js";
 import { prisma } from "../lib/prisma.js";
 import { userId } from "../middleware/requireAuth.js";
 import { pushToPerson } from "../services/notifications.service.js";
-import { drawPairs, sameName, SANTA_EMAIL_MAX, SANTA_MAX, SANTA_MIN, SANTA_NAME_MAX, SANTA_USERNAME_MAX, SANTA_WISHLIST_MAX, santaSecret } from "../services/santaRules.js";
+import { closesLoop, drawable, drawPairs, NoDrawError, type Pair, sameName, SANTA_EMAIL_MAX, SANTA_MAX, SANTA_MIN, SANTA_NAME_MAX, SANTA_USERNAME_MAX, SANTA_WISHLIST_MAX, santaSecret } from "../services/santaRules.js";
 
 /*
  * Secret Santa. The organizer (a logged-in user) has one group, with no name of its own: its members, then the draw. A
@@ -23,6 +24,10 @@ const email = optional(z.string().trim().max(SANTA_EMAIL_MAX).email("That email 
 const newMember = z.object({ name: memberName, username, email });
 const memberPatch = z.object({ name: memberName.optional(), username, email });
 const wishlistInput = z.object({ wishlist: z.string().trim().max(SANTA_WISHLIST_MAX, `At most ${SANTA_WISHLIST_MAX} characters`) });
+const wantInput = z.object({ id: z.string().min(1).max(100).nullable() });
+const groupPatch = z.object({ wishPicks: z.boolean() });
+const memberId = z.string().min(1).max(100);
+const rulesInput = z.object({ pairedId: memberId.nullable().optional(), excludes: z.array(memberId).max(SANTA_MAX).optional() });
 const whoInput = z.object({ name: z.string().trim().min(1, "Write your name").max(SANTA_NAME_MAX) });
 
 /** A name typed in, or a username, kept as typed but for the spaces around it; empty = none. */
@@ -115,14 +120,67 @@ santaRouter.get("/:id", async (req, res) => {
   const members = await prisma.santaMember.findMany({
     where: { groupId: group.id },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    select: { id: true, name: true, username: true, email: true, token: true, isOrganizer: true, wishlist: true },
+    select: { id: true, name: true, username: true, email: true, token: true, isOrganizer: true, wishlist: true, pairedId: true, excludes: { select: { getterId: true } } },
   });
   res.json({
     id: group.id,
     code: group.code,
     assignedAt: group.assignedAt,
-    members: members.map(({ wishlist, ...member }) => ({ ...member, hasWishlist: !!wishlist })),
+    wishPicks: group.wishPicks,
+    members: members.map(({ wishlist, excludes, ...member }) => ({ ...member, hasWishlist: !!wishlist, excludes: excludes.map((exclusion) => exclusion.getterId) })),
   });
+});
+
+// The organizer's switch: whether members may ask to draw someone by their wishlist. Before the draw only.
+santaRouter.patch("/:id", async (req, res) => {
+  const group = await ownGroup(req);
+  assertNotDrawn(group);
+  const { wishPicks } = groupPatch.parse(req.body);
+  await prisma.santaGroup.update({ where: { id: group.id }, data: { wishPicks } });
+  res.status(204).end();
+});
+
+/** The organizer's pairs and exclusions in a group, for the draw. */
+async function rulesOf(groupId: string) {
+  const members = await prisma.santaMember.findMany({ where: { groupId }, select: { id: true, name: true, pairedId: true, wantsId: true, wantedAt: true, excludes: { select: { getterId: true } } } });
+  const fixed = members.filter((member) => member.pairedId).map((member) => [member.id, member.pairedId!] as Pair);
+  const excluded = members.flatMap((member) => member.excludes.map((exclusion) => [member.id, exclusion.getterId] as Pair));
+  return { members, fixed, excluded };
+}
+
+// One person's rules, set by the organizer before the draw: whom they will draw (null = anyone), and whom they won't
+// (the whole list). Refused when it can't be kept, or would leave no way to draw everyone.
+santaRouter.patch("/:id/members/:memberId/rules", async (req, res) => {
+  const group = await ownGroup(req);
+  assertNotDrawn(group);
+  const input = rulesInput.parse(req.body);
+  const { members, fixed, excluded } = await rulesOf(group.id);
+  const member = members.find((one) => one.id === String(req.params.memberId));
+  if (!member) throw notFound("Person");
+  const nameOf = (id: string) => members.find((one) => one.id === id)?.name ?? "";
+  const pairedId = input.pairedId === undefined ? member.pairedId : input.pairedId;
+  const excludes = input.excludes === undefined ? member.excludes.map((exclusion) => exclusion.getterId) : [...new Set(input.excludes)];
+  for (const id of [...(pairedId ? [pairedId] : []), ...excludes]) {
+    if (id === member.id) throw new HttpError(400, `${member.name} can't draw themselves anyway`);
+    if (!members.some((one) => one.id === id)) throw notFound("Person");
+  }
+  if (pairedId && excludes.includes(pairedId)) throw new HttpError(409, `${member.name} can't both draw and not draw ${nameOf(pairedId)}`);
+  const otherFixed = fixed.filter(([giver]) => giver !== member.id);
+  if (pairedId) {
+    const taken = otherFixed.find(([, getter]) => getter === pairedId);
+    if (taken) throw new HttpError(409, `${nameOf(pairedId)} is already drawn by ${nameOf(taken[0])}`);
+    const loop = closesLoop(new Map(otherFixed), member.id, pairedId);
+    if (loop && loop < members.length) throw new HttpError(409, `That would close a circle of ${loop} that leaves the others out`);
+  }
+  const nowFixed = pairedId ? [...otherFixed, [member.id, pairedId] as Pair] : otherFixed;
+  const nowExcluded = [...excluded.filter(([giver]) => giver !== member.id), ...excludes.map((id) => [member.id, id] as Pair)];
+  if (!drawable(members.map((one) => one.id), { fixed: nowFixed, excluded: nowExcluded })) throw new HttpError(409, "With that, nobody could draw everyone: loosen some pairs or exclusions");
+  await prisma.$transaction([
+    prisma.santaMember.update({ where: { id: member.id }, data: { pairedId } }),
+    prisma.santaExclusion.deleteMany({ where: { giverId: member.id } }),
+    prisma.santaExclusion.createMany({ data: excludes.map((getterId) => ({ giverId: member.id, getterId })) }),
+  ]);
+  res.status(204).end();
 });
 
 santaRouter.delete("/:id", async (req, res) => {
@@ -171,13 +229,20 @@ santaRouter.delete("/:id/members/:memberId", async (req, res) => {
   res.status(204).end();
 });
 
-// Draws the names: one circle through everyone (santaRules), written at once. Then everyone with an account hears of it.
+// Draws the names: one circle through everyone (santaRules), keeping the organizer's pairs and exclusions, and (when the
+// organizer allows it) whoever asked first for someone's wishlist drawing them, written at once. Then everyone with an account hears of it.
 santaRouter.post("/:id/assign", async (req, res) => {
   const group = await ownGroup(req);
   assertNotDrawn(group);
-  const members = await prisma.santaMember.findMany({ where: { groupId: group.id }, select: { id: true, token: true, username: true } });
+  const [members, rules] = await Promise.all([prisma.santaMember.findMany({ where: { groupId: group.id }, select: { id: true, token: true, username: true, wantsId: true, wantedAt: true } }), rulesOf(group.id)]);
   if (members.length < SANTA_MIN) throw new HttpError(409, `Add at least ${SANTA_MIN} people first`);
-  const pairs = drawPairs(members.map((member) => member.id));
+  let pairs: Map<string, string>;
+  try {
+    pairs = drawPairs(members.map((member) => member.id), Math.random, { fixed: rules.fixed, excluded: rules.excluded, wants: group.wishPicks ? wantsInOrder(members) : [] });
+  } catch (error) {
+    if (error instanceof NoDrawError) throw new HttpError(409, "These pairs and exclusions leave no possible draw: loosen some");
+    throw error;
+  }
   const ids = [...pairs.keys()];
   const draws = ids.map((id) => pairs.get(id)!);
   const assignedAt = new Date();
@@ -220,11 +285,34 @@ function wrongTry(req: Request, error: HttpError): never {
   throw error;
 }
 
+type Wanting = { id: string; wantsId: string | null; wantedAt: Date | null };
+type Wants = Wanting & { wantsId: string; wantedAt: Date };
+
+const wanting = (member: Wanting): member is Wants => !!member.wantsId && !!member.wantedAt;
+/** Who asked first: by when, and the same moment by id, so it is always the same one. */
+const firstAsked = (a: Wants, b: Wants) => a.wantedAt.getTime() - b.wantedAt.getTime() || a.id.localeCompare(b.id);
+
+/** The wishes to draw someone, [giver, getter], the first asked first. */
+const wantsInOrder = (members: Wanting[]) => members.filter(wanting).sort(firstAsked).map((member) => [member.id, member.wantsId] as [string, string]);
+
+/**
+ * Whether someone other than `member` asked for `getterId` before them (or at all, if `member` didn't ask for them). Only
+ * the members' asks: the organizer's pairs and exclusions never show here.
+ */
+const takenFor = (member: Wanting, getterId: string, everyone: Wanting[]) =>
+  everyone.some((other) => other.id !== member.id && wanting(other) && other.wantsId === getterId && !(member.wantsId === getterId && wanting(member) && firstAsked(member, other) < 0));
+
+/**
+ * A wishlist's key on one member's page, to ask for it by: their own for each, so it can't be matched to a person on
+ * the organizer's page (which shows ids) nor between two members' pages.
+ */
+const wishKey = (token: string, memberId: string) => createHash("sha256").update(`${token}:${memberId}`).digest("base64url").slice(0, 22);
+
 async function memberByToken(req: Request) {
   checkTries(req);
   const member = await prisma.santaMember.findUnique({
     where: { token: String(req.params.token) },
-    select: { id: true, groupId: true, name: true, wishlist: true, username: true, seenWish: true, group: { select: { assignedAt: true } }, draws: { select: { name: true, wishlist: true } } },
+    select: { id: true, token: true, groupId: true, name: true, wishlist: true, username: true, seenWish: true, wantsId: true, wantedAt: true, group: { select: { assignedAt: true, wishPicks: true } }, draws: { select: { name: true, wishlist: true } } },
   });
   return member ?? wrongTry(req, new HttpError(404, "This link doesn't lead to anyone: ask your organizer for yours"));
 }
@@ -233,21 +321,29 @@ async function memberByToken(req: Request) {
 export const santaLinkRouter = Router();
 
 // A member's own page: what they wrote, once drawn whom they draw and what that person would like, and what everyone
-// else in the group would like, with no names and in no one's order (to give ideas).
+// else in the group would like, with no names and in no one's order (to give ideas). Before the draw, a wishlist can be
+// asked for (/want), when the organizer allows it (`group.wishPicks`): `mine` is the one they asked for, `taken` that
+// someone else asked for it first (never who). The organizer's pairs and exclusions are never shown or hinted at here: an
+// ask they overrule looks like any other, and the draw quietly leaves it out.
 // `draws.before`: what that person's wishlist was when this member last saw it, when it has changed since (their page
 // says so until they close the note: /seen). The first look after the draw is only noted.
 santaLinkRouter.get("/me/:token", async (req, res) => {
   const member = await memberByToken(req);
-  const others = await prisma.santaMember.findMany({ where: { groupId: member.groupId, id: { not: member.id }, wishlist: { not: null } }, select: { wishlist: true } });
+  const everyone = await prisma.santaMember.findMany({ where: { groupId: member.groupId }, select: { id: true, wishlist: true, wantsId: true, wantedAt: true } });
+  const others = everyone.filter((other) => other.id !== member.id && other.wishlist);
+  // Asked for someone whose wishlist is now empty: still asked, so the page can say so (and take it back).
+  const wants = member.wantsId ? everyone.find((other) => other.id === member.wantsId) : undefined;
   const drawn = member.group.assignedAt && member.draws ? { name: member.draws.name, wishlist: member.draws.wishlist ?? "" } : null;
   if (drawn && member.seenWish === null) await prisma.santaMember.update({ where: { id: member.id }, data: { seenWish: drawn.wishlist } });
   const before = drawn && member.seenWish !== null && member.seenWish !== drawn.wishlist ? member.seenWish : null;
   res.json({
     group: member.group,
     // onAccount: on someone's Donegeon profile (by username); which one isn't said.
-    me: { name: member.name, wishlist: member.wishlist ?? "", onAccount: !!member.username },
+    me: { name: member.name, wishlist: member.wishlist ?? "", onAccount: !!member.username, wants: wants ? { wishlist: wants.wishlist ?? "", taken: takenFor(member, wants.id, everyone) } : null },
     draws: drawn && { ...drawn, ...(before !== null && { before }) },
-    others: others.map(({ wishlist }) => wishlist!).sort((a, b) => a.localeCompare(b)),
+    others: others
+      .map((other) => ({ id: wishKey(member.token, other.id), wishlist: other.wishlist!, mine: member.wantsId === other.id, taken: takenFor(member, other.id, everyone) }))
+      .sort((a, b) => a.wishlist.localeCompare(b.wishlist)),
   });
 });
 
@@ -256,6 +352,26 @@ santaLinkRouter.put("/me/:token/wishlist", async (req, res) => {
   const { wishlist } = wishlistInput.parse(req.body);
   await prisma.santaMember.update({ where: { id: member.id }, data: { wishlist: wishlist || null } });
   res.status(204).end();
+});
+
+// Before the draw: asks to draw the member whose wishlist has the key `id` on this page, or with null takes it back. One each:
+// asking for another replaces it; asking again for the same keeps their place. Answers whether someone asked first.
+santaLinkRouter.put("/me/:token/want", async (req, res) => {
+  const member = await memberByToken(req);
+  assertNotDrawn(member.group);
+  const { id } = wantInput.parse(req.body);
+  if (id !== null && !member.group.wishPicks) throw new HttpError(409, "The organizer turned off picking by wishlist");
+  if (id === null) {
+    await prisma.santaMember.update({ where: { id: member.id }, data: { wantsId: null, wantedAt: null } });
+    res.json({ taken: false });
+    return;
+  }
+  const everyone = await prisma.santaMember.findMany({ where: { groupId: member.groupId }, select: { id: true, wantsId: true, wantedAt: true } });
+  const getter = everyone.find((other) => other.id !== member.id && wishKey(member.token, other.id) === id);
+  if (!getter) throw notFound("Wishlist");
+  const asked = member.wantsId === getter.id && member.wantedAt ? member : { ...member, wantsId: getter.id, wantedAt: new Date() };
+  if (asked !== member) await prisma.santaMember.update({ where: { id: member.id }, data: { wantsId: asked.wantsId, wantedAt: asked.wantedAt } });
+  res.json({ taken: takenFor(asked, getter.id, everyone) });
 });
 
 // The note that whom they draw changed their wishlist, closed: the wishlist they were shown is now the one seen (sent

@@ -405,6 +405,10 @@ export interface SantaMember {
   token: string;
   isOrganizer: boolean;
   hasWishlist: boolean;
+  /** Set by the organizer: whom they will draw (null = anyone). */
+  pairedId: string | null;
+  /** Set by the organizer: whom they won't draw. */
+  excludes: string[];
 }
 
 /** The organizer's page: never who draws whom. */
@@ -412,16 +416,30 @@ export interface SantaGroup {
   id: string;
   code: string;
   assignedAt: string | null;
+  /** Whether members may ask to draw someone by their wishlist. */
+  wishPicks: boolean;
   members: SantaMember[];
+}
+
+/**
+ * Someone else's wishlist on a member's page, with no name. `id`: its key on this page, to ask to draw it by (before the
+ * draw); `mine`: the one they asked for; `taken`: someone else asked for it first.
+ */
+export interface SantaOther {
+  id: string;
+  wishlist: string;
+  mine: boolean;
+  taken: boolean;
 }
 
 /** A member's own page, opened by their link. */
 export interface SantaPage {
-  group: { assignedAt: string | null };
-  /** onAccount: on someone's Donegeon profile (by username). */
-  me: { name: string; wishlist: string; onAccount: boolean };
+  /** wishPicks: the organizer lets members ask to draw a wishlist. */
+  group: { assignedAt: string | null; wishPicks: boolean };
+  /** onAccount: on someone's Donegeon profile (by username). wants: the wishlist they asked to draw (it may be empty now). */
+  me: { name: string; wishlist: string; onAccount: boolean; wants: { wishlist: string; taken: boolean } | null };
   /** before: their wishlist as last seen here, when they have changed it since ("" = they had none). */
   draws: { name: string; wishlist: string; before?: string } | null;
   /** Everyone else's wishlist, with no names. */
-  others: string[];
+  others: SantaOther[];
 }
