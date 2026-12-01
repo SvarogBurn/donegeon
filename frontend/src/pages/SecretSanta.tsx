@@ -12,7 +12,7 @@ export const drawnText = (assignedAt: string | null) => (assignedAt ? `Names dra
 
 /**
  * /secretsanta, the page to send people to (from the News too, and /santa, /secret-santa): Christmas all round and one
- * big round Start button. Logged in, it opens the user's own group (made the first time, the same one after) at its
+ * big Start, the word over pine branches with no box round it. Logged in, it opens the user's own group (made the first time, the same one after) at its
  * link; logged out, it goes to log in first and comes back here. The button's word is the user's; the rest are my drafts.
  */
 export function SantaStartPage() {
@@ -37,7 +37,7 @@ export function SantaStartPage() {
         <SantaTitle>Secret Santa</SantaTitle>
         <div className="space-y-3">
           <button type="button" className="santa-start mx-auto" disabled={start.isPending} onClick={begin} data-santa-start-button>
-            Start
+            <span className="santa-start-word">Start</span>
           </button>
           {!user && <p className="santa-on-green text-xs">You'll log in to Donegeon first.</p>}
           {start.error && <p className="text-sm text-red-300">Couldn't start it: {start.error.message}</p>}

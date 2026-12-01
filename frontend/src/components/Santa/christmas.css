@@ -174,30 +174,42 @@
 }
 
 /*
- * The start page's button: round, drawn in pixels (40x40 art pixels: 4x, 5x from a small tablet up), its word in the
- * blackletter. Pressed: the drawing lit from below, the word a pixel lower.
+ * The start page's button: no box, only its word in the blackletter over pine branches (56x12 art pixels: 4x, 5x from a
+ * small tablet up). Hovered, the word lifts; pressed, it goes down.
  */
 .santa-start {
-  display: grid;
-  place-items: center;
-  width: 160px;
-  height: 160px;
-  padding: 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 50%;
+  background: none;
   cursor: pointer;
-  background: url("../../../../assets/christmas/drawn/40x40button_round_v1.svg") 0 0 / 100% 100% no-repeat;
-  image-rendering: pixelated;
   font-family: "Jacquard 24", var(--font-pixel);
-  font-size: 48px;
+  font-size: 72px;
   line-height: 1;
   color: #fbefd5;
   text-shadow: 4px 4px 0 #6a140d;
 }
-.santa-start:active:not(:disabled) {
-  padding-top: 4px;
-  padding-bottom: 0;
-  background-image: url("../../../../assets/christmas/drawn/40x40button_round_pressed_v1.svg");
+.santa-start-word {
+  transition: translate 120ms ease-out;
+}
+.santa-start::after {
+  content: "";
+  width: 224px;
+  height: 48px;
+  background: url("../../../../assets/christmas/drawn/56x12pine_branches_v1.svg") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+@media (hover: hover) {
+  .santa-start:hover:not(:disabled) .santa-start-word {
+    translate: 0 -4px;
+  }
+}
+.santa-start:active:not(:disabled) .santa-start-word {
+  translate: 0 4px;
+  transition-duration: 0ms;
 }
 .santa-start:focus-visible {
   outline: 4px solid #ffe27a;
@@ -209,9 +221,11 @@
 }
 @media (width >= 40rem) {
   .santa-start {
-    width: 200px;
-    height: 200px;
-    font-size: 72px;
+    font-size: 96px;
+  }
+  .santa-start::after {
+    width: 280px;
+    height: 60px;
   }
 }
 

@@ -52,9 +52,13 @@ function Wishlist({ token, saved }: { token: string; saved: string }) {
   );
 }
 
-/** Whom they drew, once the names are drawn, and what that person would like. */
-function Drawn({ data }: { data: SantaPage }) {
-  if (!data.draws) return <p className="text-stone-500" data-santa-not-drawn>The names haven't been drawn yet. Come back to this link once they are.</p>;
+/**
+ * Whom they drew, once the names are drawn, and what that person would like. `onGreen`: straight on the Christmas green
+ * (their own link's page), not in a box, so no greys.
+ */
+function Drawn({ data, onGreen = false }: { data: SantaPage; onGreen?: boolean }) {
+  const muted = onGreen ? "" : "text-stone-500";
+  if (!data.draws) return <p className={muted} data-santa-not-drawn>The names haven't been drawn yet. Come back to this link once they are.</p>;
   return (
     <div className="space-y-2" data-santa-draws={data.draws.name}>
       <p>
@@ -62,11 +66,11 @@ function Drawn({ data }: { data: SantaPage }) {
         You're drawing for <b className="text-base">{data.draws.name}</b>
       </p>
       {data.draws.wishlist ? (
-        <div className="border-l-4 border-stone-300 pl-3 whitespace-pre-wrap dark:border-stone-600" data-santa-their-wishlist>
+        <div className={`border-l-4 pl-3 text-left whitespace-pre-wrap ${onGreen ? "border-[#fbefd5]/60" : "border-stone-300 dark:border-stone-600"}`} data-santa-their-wishlist>
           {data.draws.wishlist}
         </div>
       ) : (
-        <p className="text-stone-500">They haven't written what they'd like yet. Look again later.</p>
+        <p className={muted}>They haven't written what they'd like yet. Look again later.</p>
       )}
     </div>
   );
@@ -132,15 +136,13 @@ export function SantaMePage() {
 
   return (
     <SantaFrame>
-      <TileFrame title="Secret Santa" color={SANTA_RED}>
-        <div className="space-y-3 text-sm" data-santa-me={data.me.name}>
-          <p>
-            <BaubleIcon />
-            Hi {data.me.name}!
-          </p>
-          <Drawn data={data} />
-        </div>
-      </TileFrame>
+      <div className="santa-on-green space-y-3 text-center text-sm" data-santa-me={data.me.name}>
+        <p>
+          <BaubleIcon />
+          Hi {data.me.name}!
+        </p>
+        <Drawn data={data} onGreen />
+      </div>
       <TileFrame title="What would you like drawn?" color={SANTA_RED}>
         <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
         <Wishlist token={token} saved={data.me.wishlist} />

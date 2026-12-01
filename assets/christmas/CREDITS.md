@@ -22,4 +22,7 @@ export, which the app uses. Edit the `.aseprite` and export the SVG again; save 
 - `19x18star_v1`: the star in the garland's middle, beside the start page's title and by "You're drawing for …".
 - `40x38reindeer_v1` (standing), `40x38reindeer_walking_v1`: the reindeer on the snow, in the flat, simple style of a
   stock picture the user liked (not traced from it).
-- `40x40button_round_v1`, `40x40button_round_pressed_v1`: the start page's round Start button, and pressed.
+- `56x12pine_branches_v1` (2026-12-01): the pine branches under the start page's Start, two sprigs crossing with two
+  red berries and a gold light, no outline.
+- `40x40button_round_v1`, `40x40button_round_pressed_v1`: the start page's old round Start button, and pressed. Not
+  used since 2026-12-01 (the user wanted no border round it).
