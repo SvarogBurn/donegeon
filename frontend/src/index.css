@@ -127,7 +127,7 @@
     @apply bg-black text-stone-100;
   }
   /* A picture: on a layer of its own fixed behind the page (iOS ignores background-attachment: fixed), its art pixels kept sharp. */
-  html[data-background="hills"] body::before {
+  html:is([data-background="hills"], [data-background="winter"]) body::before {
     content: "";
     position: fixed;
     inset: 0;
@@ -2388,11 +2388,12 @@
 }
 
 /*
- * Words set straight on the page, outside the boxes, on a backing like the task bar's, so they read on a picture.
+ * Words set straight on the page, outside the boxes, on a backing like the task bar's, so they read on a picture (the
+ * hills, the winter one: lib/backgrounds.ts).
  * Among the utilities, so its colour wins over the words' own (text-stone-600 on "Hidden:").
  */
 @layer utilities {
-  html[data-background="hills"] [data-on-page] {
+  html:is([data-background="hills"], [data-background="winter"]) [data-on-page] {
     @apply px-1;
     background-color: var(--bar-fill);
     color: var(--bar-text);

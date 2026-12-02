@@ -42,27 +42,7 @@
   pointer-events: none;
   background: linear-gradient(180deg, #0a2116 0%, #11351f 55%, #1b4a2b 100%);
 }
-/* The two big trees: as tall as the screen, half of each past its edge. On a computer screen only. */
-.santa-half-tree {
-  position: absolute;
-  bottom: 0;
-  display: none;
-  height: 100%;
-  aspect-ratio: 74 / 123;
-}
-.santa-half-tree-left {
-  left: 0;
-  translate: -50% 0;
-}
-.santa-half-tree-right {
-  right: 0;
-  translate: 50% 0;
-}
-@media (width >= 64rem) {
-  .santa-half-tree {
-    display: block;
-  }
-}
+/* The two big trees are styled in winter.css (.winter-half-tree), with the rest of the shared winter art. */
 
 /*
  * The garland where the logo was: the pine rope (24x12 art pixels, 2x, repeated across), the star on its middle, and

@@ -26,8 +26,8 @@ export function ChristmasBackdrop() {
   return (
     <div className="santa-backdrop" aria-hidden>
       <Snowfall />
-      <Sprite sheet={TREE_GREEN} className="santa-half-tree santa-half-tree-left" />
-      <Sprite sheet={TREE_TEAL} offset={80} className="santa-half-tree santa-half-tree-right" />
+      <Sprite sheet={TREE_GREEN} className="winter-half-tree winter-half-tree-left" />
+      <Sprite sheet={TREE_TEAL} offset={80} className="winter-half-tree winter-half-tree-right" />
     </div>
   );
 }

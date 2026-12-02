@@ -1,4 +1,5 @@
 import hills from "../../../assets/backgrounds/windowsxp_background_v1.png";
+import winter from "../../../assets/backgrounds/winter_background_v1.png";
 
 /**
  * The page's backgrounds (Settings › Theme and design, `profile.background`): the theme's own, the light theme on white
@@ -11,6 +12,8 @@ export const BACKGROUNDS = [
   { value: "black", label: "Black", note: "The dark theme, on black.", theme: "dark", color: "#000000" },
   // The dark theme whatever the OS says, so the hills look the same everywhere (a new account's look: backend auth.routes.ts).
   { value: "hills", label: "Green hills", note: "Green hills under a blue sky, with the dark theme.", theme: "dark", color: "#0c0a09", image: hills, credit: "okkainu" },
+  // The theme stays the user's: the picture reads under light boxes and dark ones alike.
+  { value: "winter", label: "Winter", note: "Snowy hills under a winter sky.", image: winter, credit: "CraftPix.net" },
 ] as const;
 export type BackgroundId = (typeof BACKGROUNDS)[number]["value"];
 

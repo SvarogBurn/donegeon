@@ -5,13 +5,15 @@ The Secret Santa pages' decoration (`frontend/src/components/Santa/Christmas.tsx
 trees, and art drawn to match them. The app's winter decorations, 1 December to 9 January (`frontend/src/lib/season.ts`,
 `components/Winter/`), use the same art and a few pieces drawn for them (below).
 
-## trees-animated/ — "Pixel Art Christmas Trees Pack - Animated"
+## trees-animated/ — "FREE Pixel Art Christmas Trees Pack - Animated" by karsiori
 
+- By **karsiori**: https://karsiori.itch.io/free-pixel-art-christmas-trees (the pack's read-me names no author; its
+  itch.io page does).
 - Licence: **CC0** ("use this asset pack however you want, in your commercial or non-commercial projects"); credit
-  appreciated, not required. The pack's read-me names no author.
+  appreciated, not required.
 - `tree_large_green_74x123.png`, `tree_large_teal_74x123.png`: the pack's Large Green and Large Green Teal
   spritesheets, copied as downloaded on 2026-11-30 and renamed: 74x123 frames, 41 to a row, 161 frames, left to right
-  then down. The pages show them as tall as the screen, half past each side.
+  then down. The Secret Santa pages show them as tall as the screen, half past each side.
 
 ## drawn/ — drawn for Donegeon (2026-11-30)
 

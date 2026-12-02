@@ -44,6 +44,28 @@
     translate: var(--drift) var(--fall, 105vh);
   }
 }
+/* The Secret Santa pages' two big trees: as tall as the screen, half of each past its edge. On a computer screen only. */
+.winter-half-tree {
+  position: absolute;
+  bottom: 0;
+  display: none;
+  height: 100%;
+  aspect-ratio: 74 / 123;
+}
+.winter-half-tree-left {
+  left: 0;
+  translate: -50% 0;
+}
+.winter-half-tree-right {
+  right: 0;
+  translate: 50% 0;
+}
+@media (width >= 64rem) {
+  .winter-half-tree {
+    display: block;
+  }
+}
+
 /* The light snow of the decorations: fixed over the page's background, under everything else. */
 .winter-page-snow {
   position: fixed;

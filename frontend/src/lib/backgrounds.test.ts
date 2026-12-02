@@ -19,3 +19,12 @@ describe("themeOf", () => {
     expect(themeOf(BACKGROUNDS.find((b) => b.value === "default")!)).toBeUndefined();
   });
 });
+
+describe("the winter background", () => {
+  it("leaves the theme to the OS", () => {
+    expect(themeOf(BACKGROUNDS.find((b) => b.value === "winter")!)).toBeUndefined();
+  });
+  it("is a picture: Distraction free puts the theme's own in its place", () => {
+    expect(calmLook("winter", "default", "default")).toEqual(["default", "default", "default"]);
+  });
+});
