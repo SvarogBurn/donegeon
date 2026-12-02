@@ -12,6 +12,7 @@ import { calView, TODAY_VIEW } from "./folders";
  * arrangement is recognisable at every window size. (Earlier versions kept a
  * separate arrangement per column count, which made the tiles jump to a
  * different arrangement whenever the window width crossed a threshold.)
+ * The pinned, minimized and folded tiles are kept per screen too (see `phone`).
  */
 export interface DashboardLayout {
   pinned: string[];
@@ -21,6 +22,46 @@ export interface DashboardLayout {
   /** The Tasks page's only: boxes of other pages (the calendar's, "cal:<name>") that it shows too. */
   extras?: string[];
   byColumns: Record<string, string[][]>;
+  /**
+   * The phone's own pinned, minimized and folded tiles, so a box can be minimized on the phone and still be shown on
+   * a wide screen. The fields above are the wide screen's; one left out here follows the wide one (as in every
+   * layout saved before the two were kept apart).
+   */
+  phone?: DeviceTiles;
+}
+
+export interface DeviceTiles {
+  pinned?: string[];
+  hidden?: string[];
+  collapsed?: string[];
+}
+
+/** A screen that fits one column is a phone; any wider one shares the "wide" arrangement. */
+export type Device = "phone" | "wide";
+export const deviceOf = (n: number): Device => (n === 1 ? "phone" : "wide");
+
+type DeviceField = keyof DeviceTiles;
+
+function onDevice(layout: DashboardLayout, field: DeviceField, device: Device): string[] {
+  return (device === "phone" ? layout.phone?.[field] : undefined) ?? layout[field] ?? [];
+}
+/** The tiles pinned to the top band on this device. */
+export const pinnedOn = (layout: DashboardLayout, device: Device) => onDevice(layout, "pinned", device);
+/** The tiles minimized on this device. */
+export const hiddenOn = (layout: DashboardLayout, device: Device) => onDevice(layout, "hidden", device);
+/** The tiles folded to their band on this device. */
+export const collapsedOn = (layout: DashboardLayout, device: Device) => onDevice(layout, "collapsed", device);
+
+/**
+ * The layout with `field` changed on `device`; with no device, on both (a box brought back to show a task, a box
+ * newly dropped on the page). A change on the wide screen first gives the phone its own copy of what it followed, so
+ * the phone stays as it was.
+ */
+function setOn(layout: DashboardLayout, field: DeviceField, device: Device | undefined, next: (old: string[]) => string[]): DashboardLayout {
+  const own = layout.phone?.[field];
+  if (device === "phone") return { ...layout, phone: { ...layout.phone, [field]: next(own ?? layout[field] ?? []) } };
+  const phone = device === "wide" ? (own ?? layout[field] ?? []) : own && next(own);
+  return { ...layout, [field]: next(layout[field] ?? []), ...(phone && { phone: { ...layout.phone, [field]: phone } }) };
 }
 
 export const EMPTY_LAYOUT: DashboardLayout = { pinned: [], byColumns: {} };
@@ -62,7 +103,14 @@ export function normalizeLayout(layout: DashboardLayout | null | undefined): Das
   const byColumns: Record<string, string[][]> = {};
   if (wide ?? legacyWide) byColumns.wide = (wide ?? legacyWide)!;
   if (phone ?? legacy["1"]) byColumns.phone = (phone ?? legacy["1"])!;
-  return { pinned: layout.pinned, hidden: layout.hidden ?? [], collapsed: layout.collapsed ?? [], extras: layout.extras ?? [], byColumns };
+  return {
+    pinned: layout.pinned,
+    hidden: layout.hidden ?? [],
+    collapsed: layout.collapsed ?? [],
+    extras: layout.extras ?? [],
+    byColumns,
+    ...(layout.phone && { phone: layout.phone }),
+  };
 }
 
 /** Today, on the Tasks page or as a copy in a folder: what a phone shows first, where nothing was arranged on one. */
@@ -121,7 +169,7 @@ function savedFor(layout: DashboardLayout, n: number): string[][] | null {
  * what is looked at every morning.
  */
 export function arrange(layout: DashboardLayout, n: number, keys: string[], known: string[] = keys, spreads = false): Arrangement {
-  const pinned = [...new Set(layout.pinned)];
+  const pinned = [...new Set(pinnedOn(layout, deviceOf(n)))];
   const seen = new Set(pinned);
   const saved = savedFor(layout, n);
   const fresh = known.filter((key) => !seen.has(key));
@@ -175,24 +223,25 @@ export function togglePin(arrangement: Arrangement, key: string): Arrangement {
     : moveTile(arrangement, key, "pinned", null);
 }
 
-/** The layout with this arrangement saved: as the phone order on a one-column screen, as the wide arrangement otherwise. */
+/** The layout with this arrangement saved: as the phone's order and pins on a one-column screen, as the wide ones otherwise. */
 export function withArrangement(layout: DashboardLayout, n: number, arrangement: Arrangement): DashboardLayout {
+  const device = deviceOf(n);
   const columns = fold(arrangement.columns, Math.min(Math.max(n, 1), MAX_COLUMNS));
-  return {
-    ...layout,
-    pinned: arrangement.pinned,
-    byColumns: { ...layout.byColumns, [n === 1 ? "phone" : "wide"]: columns },
-  };
+  const pinned = setOn(layout, "pinned", device, () => arrangement.pinned);
+  return { ...pinned, byColumns: { ...layout.byColumns, [device]: columns } };
 }
 
-/** The layout with `key` hidden (minimized) or shown again. */
-export function withHidden(layout: DashboardLayout, key: string, hidden: boolean): DashboardLayout {
-  const others = (layout.hidden ?? []).filter((other) => other !== key);
-  return { ...layout, hidden: hidden ? [...others, key] : others };
+const toggled = (key: string, on: boolean) => (keys: string[]) => {
+  const others = keys.filter((other) => other !== key);
+  return on ? [...others, key] : others;
+};
+
+/** The layout with `key` hidden (minimized) or shown again: on `device`, or with none on every screen. */
+export function withHidden(layout: DashboardLayout, key: string, hidden: boolean, device?: Device): DashboardLayout {
+  return setOn(layout, "hidden", device, toggled(key, hidden));
 }
 
-/** The layout with `key` folded to its band or opened again. */
-export function withCollapsed(layout: DashboardLayout, key: string, collapsed: boolean): DashboardLayout {
-  const others = (layout.collapsed ?? []).filter((other) => other !== key);
-  return { ...layout, collapsed: collapsed ? [...others, key] : others };
+/** The layout with `key` folded to its band or opened again: on `device`, or with none on every screen. */
+export function withCollapsed(layout: DashboardLayout, key: string, collapsed: boolean, device?: Device): DashboardLayout {
+  return setOn(layout, "collapsed", device, toggled(key, collapsed));
 }

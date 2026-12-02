@@ -12,7 +12,7 @@ import { NoteCard } from "../components/Notes/NoteCard";
 import { SiteSearch } from "../components/Search/SiteSearch";
 import type { PickLabelState } from "../components/layout/AppBars";
 import { HiddenRow } from "../components/Tiles/HiddenRow";
-import { TileGrid, type Tile } from "../components/Tiles/TileGrid";
+import { TileGrid, useColumnsFit, type Tile } from "../components/Tiles/TileGrid";
 import { TreeProvider } from "../components/TaskTree/TreeContext";
 import { TreeError, UndoBar } from "../components/TaskTree/TreeStatus";
 import { TodayBox } from "../components/Today/TodayBox";
@@ -29,7 +29,7 @@ import { useOnline } from "../lib/offline/online";
 import { findTaskRow, pathIdsTo, showOnPage } from "../lib/showOnPage";
 import { useAppLayout } from "../lib/standalone";
 import { STAT_BOXES, StatBoxView, StatBoxesProvider } from "../components/Stats/statBoxes";
-import { NEW_LIST_TILE, normalizeLayout, withHidden, type DashboardLayout } from "../lib/tileLayout";
+import { deviceOf, hiddenOn, NEW_LIST_TILE, normalizeLayout, withHidden, type DashboardLayout } from "../lib/tileLayout";
 import { UserBox } from "./User";
 
 /** What a hidden box is called on its button in the "Hidden" row. */
@@ -72,6 +72,9 @@ export function Dashboard({ folderId = null }: { folderId?: string | null }) {
   const [picked, setPicked] = useState<LabelFilter>(NO_FILTER);
   // The installed app has the search in its top strip instead; a goal or tag picked there arrives here with the page.
   const usesAppLayout = useAppLayout();
+  // A phone (one column) keeps boxes minimized, pinned and folded of its own, apart from a wide screen's.
+  const { ref: pageRef, fits } = useColumnsFit();
+  const device = deviceOf(fits);
   const location = useLocation();
   const navigate = useNavigate();
   const pickLabel = (location.state as PickLabelState | null)?.pickLabel;
@@ -228,24 +231,25 @@ export function Dashboard({ folderId = null }: { folderId?: string | null }) {
   const save = (next: DashboardLayout) => (folder ? updateFolder.mutate({ id: folder.id, changes: { layout: next } }) : saveLayout.mutate(next));
   const layoutError = saveLayout.error ?? updateFolder.error;
 
-  const isHidden = (tile: Tile) => (saved.hidden ?? []).includes(tile.key);
+  const hidden = hiddenOn(saved, device);
+  const isHidden = (tile: Tile) => hidden.includes(tile.key);
   const allTiles = tiles.flatMap((tile) => (tile ? [{ ...tile, canHide: true }] : []));
   const shownTiles = allTiles.filter((tile) => !isHidden(tile));
-  const isSearchHidden = (saved.hidden ?? []).includes(SEARCH);
+  const isSearchHidden = hidden.includes(SEARCH);
   const hiddenTiles = [
     ...(isSearchHidden && !usesAppLayout ? [{ key: SEARCH, label: "Search" }] : []),
     ...allTiles.filter(isHidden).map((tile) => ({ key: tile.key, label: tile.label ?? LABELS[tile.key] ?? tile.name })),
   ];
 
-  const grid = <TileGrid tiles={shownTiles} order={allTiles.map((tile) => tile.key)} layout={saved} onChange={save} onDropOnTab={drop.dropOnTab} spreads />;
+  const grid = <TileGrid tiles={shownTiles} order={allTiles.map((tile) => tile.key)} layout={saved} fits={fits} onChange={save} onDropOnTab={drop.dropOnTab} spreads />;
 
   return (
     <TreeProvider tasks={tasks.data} newTaskLabels={filter}>
-      <div className="space-y-4">
+      <div ref={pageRef} className="space-y-4">
         {!isSearchHidden && !usesAppLayout && (
           <SiteSearch
             onPickLabel={(key, id) => !filter[key].includes(id) && setPicked({ ...filter, [key]: [...filter[key], id] })}
-            onHide={() => save(withHidden(saved, SEARCH, true))}
+            onHide={() => save(withHidden(saved, SEARCH, true, device))}
           />
         )}
         <TreeError />
@@ -269,7 +273,7 @@ export function Dashboard({ folderId = null }: { folderId?: string | null }) {
           </h1>
         )}
         {showsStats ? <StatBoxesProvider>{grid}</StatBoxesProvider> : grid}
-        <HiddenRow tiles={hiddenTiles} onShow={(key) => save(withHidden(saved, key, false))} />
+        <HiddenRow tiles={hiddenTiles} onShow={(key) => save(withHidden(saved, key, false, device))} />
         {layoutError && <p className="text-center text-sm text-red-600">Couldn't save the layout: {layoutError.message}</p>}
         {drop.error && <p className="text-center text-sm text-red-600">Couldn't change the folder: {drop.error.message}</p>}
         <UndoBar />

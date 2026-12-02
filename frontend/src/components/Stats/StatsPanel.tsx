@@ -1,9 +1,9 @@
 import { useDropOnTab } from "../../hooks/folders";
 import { useLayout, useSaveLayout } from "../../hooks/layout";
 import { statView } from "../../lib/folders";
-import { normalizeLayout, withHidden, type DashboardLayout } from "../../lib/tileLayout";
+import { deviceOf, hiddenOn, normalizeLayout, withHidden, type DashboardLayout } from "../../lib/tileLayout";
 import { HiddenRow } from "../Tiles/HiddenRow";
-import { TileGrid } from "../Tiles/TileGrid";
+import { TileGrid, useColumnsFit } from "../Tiles/TileGrid";
 import { FILTER_BOX, STAT_BOX_LIST, StatsLoading, useStatsData } from "./statBoxes";
 
 /** An arrangement saved before `top` were tiles of the grid: they go where they were, above everything else. */
@@ -27,6 +27,9 @@ export function StatsPanel() {
   const layout = useLayout("stats");
   const saveLayout = useSaveLayout("stats");
   const drop = useDropOnTab();
+  // A phone (one column) keeps boxes minimized and pinned of its own, apart from a wide screen's.
+  const { ref, fits } = useColumnsFit();
+  const device = deviceOf(fits);
 
   if (stats.error) return <p className="text-sm text-red-600">Couldn't load your stats: {stats.error.message}</p>;
   // The layout is waited for (not required), so the boxes don't jump once it arrives.
@@ -36,15 +39,16 @@ export function StatsPanel() {
   // Every box is a tile of a grid like the dashboard's: dragged by its tab button, pinned, or minimized away.
   const boxes = STAT_BOX_LIST.map(({ key, label, Box }) => ({ key, label, name: label, node: <Box stats={data} />, view: statView(key) }));
   const saved = withTopBoxes(normalizeLayout(layout.data), [FILTER_BOX]);
-  const isHidden = (key: string) => (saved.hidden ?? []).includes(key);
+  const hidden = hiddenOn(saved, device);
+  const isHidden = (key: string) => hidden.includes(key);
   const tiles = boxes.filter((box) => !isHidden(box.key)).map((box) => ({ ...box, canHide: true }));
 
   return (
-    <>
-      <TileGrid tiles={tiles} order={boxes.map((box) => box.key)} layout={saved} onChange={(next) => saveLayout.mutate(next)} onDropOnTab={drop.dropOnTab} />
-      <HiddenRow tiles={boxes.filter((box) => isHidden(box.key))} onShow={(key) => saveLayout.mutate(withHidden(saved, key, false))} />
+    <div ref={ref} className="space-y-4">
+      <TileGrid tiles={tiles} order={boxes.map((box) => box.key)} layout={saved} fits={fits} onChange={(next) => saveLayout.mutate(next)} onDropOnTab={drop.dropOnTab} />
+      <HiddenRow tiles={boxes.filter((box) => isHidden(box.key))} onShow={(key) => saveLayout.mutate(withHidden(saved, key, false, device))} />
       {saveLayout.error && <p className="text-center text-sm text-red-600">Couldn't save the layout: {saveLayout.error.message}</p>}
       {drop.error && <p className="text-center text-sm text-red-600">Couldn't change the folder: {drop.error.message}</p>}
-    </>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as foldersApi from "../api/folders";
 import { isTasksExtra, NAME_FOLDER_EVENT } from "../lib/folders";
-import { normalizeLayout } from "../lib/tileLayout";
+import { normalizeLayout, withHidden } from "../lib/tileLayout";
 import type { Folder } from "../types";
 import { useLayout, useSaveLayout } from "./layout";
 import { useInvalidating } from "./mutations";
@@ -51,9 +51,9 @@ export function useDropOnTab(openFolderId: string | null = null) {
   function dropOnTab(view: string, tab: string) {
     if (tab === "main" && !openFolderId) {
       if (!isTasksExtra(view)) return;
-      // One that was hidden there is shown again.
+      // One that was hidden there is shown again, on every screen.
       const saved = normalizeLayout(tasksLayout.data);
-      saveTasksLayout.mutate({ ...saved, extras: [...new Set([...(saved.extras ?? []), view])], hidden: (saved.hidden ?? []).filter((key) => key !== view) });
+      saveTasksLayout.mutate(withHidden({ ...saved, extras: [...new Set([...(saved.extras ?? []), view])] }, view, false));
       return;
     }
     if (tab === "new") {

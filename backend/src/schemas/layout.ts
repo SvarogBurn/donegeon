@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const key = z.string().min(1).max(60);
 const column = z.array(key).max(200);
+/** The pinned, minimized and folded tiles of one kind of screen. */
+const deviceTiles = z.object({ pinned: column.optional(), hidden: column.optional(), collapsed: column.optional() });
 
 /**
  * A page's arrangement of boxes: the dashboard's, the stats boxes' on the Stats page, and the Calendar page's
@@ -10,6 +12,8 @@ const column = z.array(key).max(200);
  * rearranging on a phone doesn't undo the desktop layout. (Older saves used
  * "1".."4"; the frontend converts those.) `hidden` are the tiles the user has
  * minimized away; they keep their place for when they are brought back. `collapsed` are the tiles folded to their band.
+ * `pinned`, `hidden` and `collapsed` are the wide screen's; `phone` holds the phone's own, a field left out following
+ * the wide one.
  */
 export const layoutSchema = z.object({
   pinned: column,
@@ -17,6 +21,7 @@ export const layoutSchema = z.object({
   collapsed: column.optional(),
   /** The dashboard's only: boxes of other pages (the calendar's "cal:<name>", the stats' "stat:<name>", the user page's "user:<name>") that are shown on it too. */
   extras: column.optional(),
+  phone: deviceTiles.optional(),
   byColumns: z.record(z.string().min(1).max(10), z.array(column).max(4)).refine((r) => Object.keys(r).length <= 8),
 });
 

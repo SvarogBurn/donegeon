@@ -206,13 +206,15 @@ function Running({ user, run }: { user: User; run: string }) {
   const index = sequence[progress.step];
   const step = STEPS[index];
   const isReady = Boolean(tasks.data && lists.data && folders.data && !layout.isLoading);
+  const hiddenBoxes = [...new Set([...(layout.data?.hidden ?? []), ...(layout.data?.phone?.hidden ?? [])])];
   const ctx: TutorialContext = {
     tasks: tasks.data ?? [],
     lists: lists.data ?? [],
     folders: folders.data ?? [],
-    hidden: layout.data?.hidden?.length ?? 0,
-    hiddenBoxes: layout.data?.hidden ?? [],
-    arranged: hash(JSON.stringify([layout.data?.pinned ?? [], layout.data?.byColumns ?? {}])),
+    // On either screen: the phone keeps its own minimized and pinned boxes.
+    hidden: hiddenBoxes.length,
+    hiddenBoxes,
+    arranged: hash(JSON.stringify([layout.data?.pinned ?? [], layout.data?.phone?.pinned ?? [], layout.data?.byColumns ?? {}])),
     columns: (layout.data?.byColumns.wide ?? []).filter((column) => column.length > 0).length,
     path,
     task: tasks.data?.find((task) => task.id === progress.taskId),
@@ -278,7 +280,7 @@ function Running({ user, run }: { user: User; run: string }) {
       // A task menu left open from a step before, about something else now: it goes (on a phone it covers the page).
       if (![...(step.target?.(ctx) ?? []), ...(step.also?.(ctx) ?? [])].some((selector) => selector.includes('aria-label="Task options"'))) window.dispatchEvent(new Event(CLOSE_TASK_MENUS));
       // Shown, and opened if it was folded to its band.
-      if (step.show && (ctx.hiddenBoxes.includes(step.show) || layout.data?.collapsed?.includes(step.show)))
+      if (step.show && (ctx.hiddenBoxes.includes(step.show) || [...(layout.data?.collapsed ?? []), ...(layout.data?.phone?.collapsed ?? [])].includes(step.show)))
         saveLayout.mutate(withCollapsed(withHidden(normalizeLayout(layout.data), step.show, false), step.show, false));
       setProgress((was) => ({
         ...was,

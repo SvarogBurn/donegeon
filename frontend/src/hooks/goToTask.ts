@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "react-router";
 import { listView, TODAY_VIEW } from "../lib/folders";
 import { findNode } from "../lib/optimisticToggle";
 import { boxTabOf, findTaskRow, pathIdsTo, showOnPage } from "../lib/showOnPage";
-import { normalizeLayout, withCollapsed, withHidden, type DashboardLayout } from "../lib/tileLayout";
+import { collapsedOn, hiddenOn, normalizeLayout, withCollapsed, withHidden, type DashboardLayout, type Device } from "../lib/tileLayout";
 import { useFolders, useUpdateFolder } from "./folders";
 import { useLayout, useSaveLayout } from "./layout";
 import { useTaskTrees } from "./tasks";
@@ -44,9 +44,12 @@ export function useGoToTask() {
         .filter((folder) => folder.views.includes(view))
         .map((folder) => ({ path: `/folders/${folder.id}`, key: view, layout: normalizeLayout(folder.layout), save: (layout: DashboardLayout) => updateFolder.mutate({ id: folder.id, changes: { layout } }) })),
     ];
-    const shown = (place: Place) => !place.layout.hidden?.includes(place.key);
+    // Minimized or folded on either screen (a phone keeps its own): brought back on both, so it shows wherever this is.
+    const onAny = (layout: DashboardLayout, on: (layout: DashboardLayout, device: Device) => string[], key: string) =>
+      on(layout, "phone").includes(key) || on(layout, "wide").includes(key);
+    const shown = (place: Place) => !onAny(place.layout, hiddenOn, place.key);
     const place = places.find((one) => one.path === pathname && shown(one)) ?? places.find(shown) ?? places[0];
-    if (!shown(place) || place.layout.collapsed?.includes(place.key)) place.save(withCollapsed(withHidden(place.layout, place.key, false), place.key, false));
+    if (!shown(place) || onAny(place.layout, collapsedOn, place.key)) place.save(withCollapsed(withHidden(place.layout, place.key, false), place.key, false));
     if (place.path !== pathname) navigate(place.path);
     const tab = boxTabOf(main);
     showOnPage((isLast) => (tab ? findTaskRow(id, pathIds, isLast, "page", tab) : findTaskRow(id, pathIds, isLast, "lists")));

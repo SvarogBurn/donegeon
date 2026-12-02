@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { edgeScroller } from "../../lib/edgeScroll";
 import {
   arrange,
+  collapsedOn,
+  deviceOf,
   MAX_COLUMNS,
   moveTile,
   togglePin,
@@ -40,6 +42,8 @@ interface Props {
   /** Keys of `tiles` and of the minimized ones among them, in their default order, so those keep a place too. */
   order?: string[];
   layout: DashboardLayout;
+  /** How many columns fit the page (useColumnsFit, on an element as wide as the grid): one is a phone. */
+  fits: number;
   onChange: (layout: DashboardLayout) => void;
   /**
    * A tile with a `view` was dropped on a tab of the task bar (an element with data-tab-drop):
@@ -110,18 +114,29 @@ function tabAt(x: number, y: number) {
   return document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-tab-drop]") ?? null;
 }
 
-export function TileGrid({ tiles, order, layout, onChange, onDropOnTab, spreads = false }: Props) {
-  const wrapper = useRef<HTMLDivElement>(null);
+/**
+ * How many columns of tiles fit the element `ref` is put on, kept up to date as it is resized. One is a phone: it
+ * has its own arrangement, pins and minimized boxes (see tileLayout). The page measures, not the grid, since the
+ * page leaves out the boxes minimized on this screen. A callback ref, as the page may mount it after a "Loading…".
+ */
+export function useColumnsFit() {
+  const [el, setEl] = useState<HTMLElement | null>(null);
   const [fits, setFits] = useState(1);
   useLayoutEffect(() => {
-    const el = wrapper.current!;
+    if (!el) return;
     const measure = () =>
       setFits(Math.max(1, Math.min(MAX_COLUMNS, Math.floor((el.clientWidth + GAP_PX) / (MIN_COLUMN_PX + GAP_PX)))));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [el]);
+  const ref = useCallback((node: HTMLElement | null) => setEl(node), []);
+  return { ref, fits };
+}
+
+export function TileGrid({ tiles, order, layout, fits, onChange, onDropOnTab, spreads = false }: Props) {
+  const device = deviceOf(fits);
 
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropAt | null>(null);
@@ -215,9 +230,9 @@ export function TileGrid({ tiles, order, layout, onChange, onDropOnTab, spreads 
             isPinned,
             onTogglePin: () => save(togglePin(arrangement, tile.key)),
             onDragStart: (e) => startDrag(e, tile.key),
-            onHide: tile.canHide ? () => onChange(withHidden(layout, tile.key, true)) : undefined,
-            isCollapsed: layout.collapsed?.includes(tile.key),
-            onToggleCollapse: () => onChange(withCollapsed(layout, tile.key, !layout.collapsed?.includes(tile.key))),
+            onHide: tile.canHide ? () => onChange(withHidden(layout, tile.key, true, device)) : undefined,
+            isCollapsed: collapsedOn(layout, device).includes(tile.key),
+            onToggleCollapse: () => onChange(withCollapsed(layout, tile.key, !collapsedOn(layout, device).includes(tile.key), device)),
             // By its view where it has one, so the box and its copies in folders share a colour.
             colorKey: tile.ownColor ? undefined : (tile.colorKey ?? tile.view ?? tile.key),
           }}
@@ -233,7 +248,7 @@ export function TileGrid({ tiles, order, layout, onChange, onDropOnTab, spreads 
   const maxWidth = `calc(${Math.max(columnCount, 1) * MAX_COLUMN_REM}rem + ${(Math.max(columnCount, 1) - 1) * GAP_PX}px)`;
 
   return (
-    <div ref={wrapper} data-tile-grid data-fits={fits} className="relative">
+    <div data-tile-grid data-fits={fits} className="relative">
       {pinned.length > 0 && (
         <div
           data-zone="pinned"

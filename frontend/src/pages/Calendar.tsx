@@ -9,7 +9,7 @@ import { useDropOnTab, useFolders } from "../hooks/folders";
 import { useLayout, useSaveLayout } from "../hooks/layout";
 import { useTaskTrees } from "../hooks/tasks";
 import { calView } from "../lib/folders";
-import { normalizeLayout, withCollapsed } from "../lib/tileLayout";
+import { normalizeLayout, withCollapsed, withHidden } from "../lib/tileLayout";
 
 const NAMES = Object.keys(CAL_BOXES);
 
@@ -45,9 +45,9 @@ export function CalendarPage() {
         setNote(folder ? `“${CAL_BOXES[name]}” is now shown in “${folder.name}” too.` : null);
         return;
       }
-      // The Tasks page keeps the boxes it borrows with its arrangement; one that was hidden there is shown again.
+      // The Tasks page keeps the boxes it borrows with its arrangement; one that was hidden there is shown again, on every screen.
       const saved = normalizeLayout(layout.data);
-      saveLayout.mutate({ ...saved, extras: [...new Set([...(saved.extras ?? []), view])], hidden: (saved.hidden ?? []).filter((key) => key !== view) });
+      saveLayout.mutate(withHidden({ ...saved, extras: [...new Set([...(saved.extras ?? []), view])] }, view, false));
       setNote(`“${CAL_BOXES[name]}” is now shown on the Tasks page too.`);
     },
     (name, onto, after) => {
