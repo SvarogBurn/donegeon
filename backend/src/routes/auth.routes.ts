@@ -63,6 +63,12 @@ const publicUser = (user: User) => ({
 
 export const authRouter = Router();
 
+/**
+ * A new account's look (Settings › Theme and design, frontend/src/lib/backgrounds.ts): the green hills, which force the
+ * dark theme whatever the OS says, with see-through boxes and task bars. The app fills in the rest of the profile.
+ */
+const NEW_ACCOUNT_LOOK = { background: "hills", bars: "clear", boxes: "clear" };
+
 /** Wrong passwords, counted per username and address (see LoginLimit). */
 const loginLimit = new LoginLimit();
 
@@ -71,12 +77,13 @@ authRouter.post("/signup", async (req, res) => {
   if (await prisma.user.findUnique({ where: { username } })) {
     throw new HttpError(409, "That username is taken");
   }
-  // Every account starts with one list, so there is somewhere to put the first task.
+  // Every account starts with one list, so there is somewhere to put the first task, and with Donegeon's own look.
   const user = await prisma.user.create({
     data: {
       username,
       passwordHash: await bcrypt.hash(password, 12),
       lists: { create: { name: "List" } },
+      profile: NEW_ACCOUNT_LOOK,
     },
   });
   await startSession(req, user.id);

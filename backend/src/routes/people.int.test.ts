@@ -72,6 +72,11 @@ describe("who sees whom", () => {
     expect(await friendsOf(fresh)).toEqual([]);
   });
 
+  it("a new account starts with the green hills and see-through boxes and bars", async () => {
+    const fresh = await user();
+    expect((await fresh.call("GET", "/auth/me")).body.user.profile).toEqual({ background: "hills", bars: "clear", boxes: "clear" });
+  });
+
   it("there is no way left to see strangers or follow anyone", async () => {
     const one = await user();
     const other = await user();

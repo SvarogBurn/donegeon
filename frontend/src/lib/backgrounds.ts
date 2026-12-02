@@ -3,13 +3,14 @@ import hills from "../../../assets/backgrounds/windowsxp_background_v1.png";
 /**
  * The page's backgrounds (Settings › Theme and design, `profile.background`): the theme's own, the light theme on white
  * or the dark one on black whatever the OS says (`theme`), or a picture (assets/backgrounds, credited in its CREDITS.md
- * and under the choice).
+ * and under the choice), which may force a theme too.
  */
 export const BACKGROUNDS = [
   { value: "default", label: "Default", note: "The theme's own: light grey on the light theme, near black on the dark." },
   { value: "white", label: "White", note: "The light theme, on white.", theme: "light", color: "#ffffff" },
   { value: "black", label: "Black", note: "The dark theme, on black.", theme: "dark", color: "#000000" },
-  { value: "hills", label: "Green hills", note: "Green hills under a blue sky.", image: hills, credit: "okkainu" },
+  // The dark theme whatever the OS says, so the hills look the same everywhere (a new account's look: backend auth.routes.ts).
+  { value: "hills", label: "Green hills", note: "Green hills under a blue sky, with the dark theme.", theme: "dark", color: "#0c0a09", image: hills, credit: "okkainu" },
 ] as const;
 export type BackgroundId = (typeof BACKGROUNDS)[number]["value"];
 
