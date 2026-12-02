@@ -7,8 +7,9 @@ import { TileFrame } from "../components/Tiles/TileFrame";
 import { useDeleteSantaGroup, useDrawNames, useRemoveSantaMember, useSantaGroup, useSantaSaves, useSetSantaGroup, useSetSantaRules, useUndoDraw } from "../hooks/santa";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { sliderIn } from "../lib/frameTones";
-import type { SantaGroup, SantaMember } from "../types";
-import { drawnText, SANTA_RED } from "./SecretSanta";
+import { SANTA_GIFTS } from "../../../shared/constants";
+import type { SantaGift, SantaGroup, SantaMember } from "../types";
+import { drawnText, GIFT_KINDS, SANTA_RED } from "./SecretSanta";
 
 /** A member's own link, whole, to be sent. */
 export const memberLink = (token: string) => `${window.location.origin}/secretsanta/me/${token}`;
@@ -106,8 +107,8 @@ function PersonRow({ group, member, onAdded, onRemoved, onEnter }: { group: Sant
         </div>
         {member && (
           <span className="mt-1.5 flex-none text-xs text-stone-500">
-            {member.isOrganizer && "(you) · "}
-            {member.hasWishlist ? "✓ Wishlist" : "No wishlist yet"}
+            {member.isOrganizer && (group.wishlists ? "(you) · " : "(you)")}
+            {group.wishlists && (member.hasWishlist ? "✓ Wishlist" : "No wishlist yet")}
           </span>
         )}
         {member && !group.assignedAt && (
@@ -183,8 +184,81 @@ function People({ group }: { group: SantaGroup }) {
   );
 }
 
-/** The wishlist switch's track while off. */
+/** A switch's track while off. */
 const SWITCH_OFF = "#a8a29e";
+
+/**
+ * The app's pixel slider (assets/buttons/20x10slider_*, as the lists' Task / Reward switch): red and on the right when
+ * on, grey and on the left when off. data-kind only borrows that switch's knob position. Named by `labelledBy`.
+ */
+function SantaSwitch({ on, labelledBy, disabled, onToggle, ...rest }: { on: boolean; labelledBy: string; disabled?: boolean; onToggle: () => void; [data: `data-${string}`]: string }) {
+  const color = on ? SANTA_RED : SWITCH_OFF;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      className="kind-switch mt-1 flex-none disabled:cursor-default disabled:opacity-50"
+      data-kind={on ? "reward" : "task"}
+      style={{ backgroundImage: sliderIn(color), "--tone": color } as CSSProperties}
+      disabled={disabled}
+      onClick={onToggle}
+      {...rest}
+    >
+      <span />
+    </button>
+  );
+}
+
+/**
+ * What the group gives each other (one kind or more, ticked; the last can't be unticked), and whether they write
+ * wishlists. Both any time, the draw done or not: they change only what everyone's page says and shows. The words are
+ * my drafts.
+ */
+function Gifts({ group }: { group: SantaGroup }) {
+  const setGroup = useSetSantaGroup();
+  // Ticked here at once, while it saves.
+  const [ticked, setTicked] = useState<SantaGift[] | null>(null);
+  const gifts = ticked ?? group.gifts;
+  const toggle = (gift: SantaGift) => {
+    const next = gifts.includes(gift) ? gifts.filter((one) => one !== gift) : SANTA_GIFTS.filter((one) => one === gift || gifts.includes(one));
+    if (!next.length) return;
+    setTicked(next);
+    setGroup.mutate({ id: group.id, gifts: next }, { onSettled: () => setTicked(null) });
+  };
+  return (
+    <TileFrame title="The gifts" color={SANTA_RED}>
+      <div className="space-y-3 text-sm" data-santa-gifts>
+        <div className="space-y-1">
+          <p className="font-semibold">What will everyone make or get for the person they draw?</p>
+          <p className="text-xs text-stone-500">Pick one or more: with more, each Santa picks.</p>
+          <ul className="mt-2 space-y-1">
+            {SANTA_GIFTS.map((gift) => {
+              const on = gifts.includes(gift);
+              const last = on && gifts.length === 1;
+              return (
+                <li key={gift}>
+                  <label className={`flex items-center gap-3 py-1 ${last ? "cursor-default" : "cursor-pointer"}`} title={last ? "Pick another first" : undefined}>
+                    <PixelCheckbox small checked={on} disabled={last} onChange={() => toggle(gift)} data-santa-gift={gift} />
+                    <span>{GIFT_KINDS[gift].label}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="flex items-start gap-3 border-t border-stone-200 pt-3 dark:border-stone-800">
+          <div className="min-w-0 flex-1">
+            <p id="santa-wishlists" className="font-semibold">Wishlists</p>
+            <p className="text-xs text-stone-500">{group.wishlists ? "On: everyone can write what they'd like." : "Off: no wishlists, everyone gets just a name. Any already written come back if you turn this on."}</p>
+          </div>
+          <SantaSwitch on={group.wishlists} labelledBy="santa-wishlists" disabled={setGroup.isPending} onToggle={() => setGroup.mutate({ id: group.id, wishlists: !group.wishlists })} data-santa-wishlists={group.wishlists ? "on" : "off"} />
+        </div>
+      </div>
+    </TileFrame>
+  );
+}
 
 /** "Ana, Bo and Cy". */
 const namesText = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
@@ -290,8 +364,8 @@ function RuleRow({ group, member, locked }: { group: SantaGroup; member: SantaMe
 }
 
 /**
- * The organizer's rules for the draw, before it: whether members may ask to draw a wishlist (a switch), and who will
- * draw whom or won't (folded away, open once any is set). The words are my drafts.
+ * The organizer's rules for the draw, before it: whether members may ask to draw a wishlist (a switch; none while
+ * wishlists are off), and who will draw whom or won't (folded away, open once any is set). The words are my drafts.
  */
 function DrawRules({ group }: { group: SantaGroup }) {
   const setGroup = useSetSantaGroup();
@@ -299,36 +373,22 @@ function DrawRules({ group }: { group: SantaGroup }) {
   const anyRule = group.members.some((member) => member.pairedId || member.excludes.length);
   // Open at first when any rule is set; after that, as the organizer leaves it.
   const [openAtFirst] = useState(anyRule);
-  const switchColor = group.wishPicks ? SANTA_RED : SWITCH_OFF;
   return (
     <TileFrame title="Draw rules" color={SANTA_RED}>
       <div className="space-y-3 text-sm" data-santa-draw-rules>
         {locked && <p className="text-xs text-stone-500">Undo the draw first to change these.</p>}
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <p id="santa-wish-picks" className="font-semibold">Let people pick whom they draw by wishlist</p>
-            <p className="text-xs text-stone-500">
-              {group.wishPicks ? "On: on their own page, everyone can ask to draw a wishlist they like. Whoever asks first gets that person." : "Off: nobody can ask to draw a wishlist; the draw only follows your rules below."}
-            </p>
+        {group.wishlists && (
+          <div className="flex items-start gap-3 border-b border-stone-200 pb-3 dark:border-stone-800">
+            <div className="min-w-0 flex-1">
+              <p id="santa-wish-picks" className="font-semibold">Let people pick whom they draw by wishlist</p>
+              <p className="text-xs text-stone-500">
+                {group.wishPicks ? "On: on their own page, everyone can ask to draw a wishlist they like. Whoever asks first gets that person." : "Off: nobody can ask to draw a wishlist; the draw only follows your rules below."}
+              </p>
+            </div>
+            <SantaSwitch on={group.wishPicks} labelledBy="santa-wish-picks" disabled={locked || setGroup.isPending} onToggle={() => setGroup.mutate({ id: group.id, wishPicks: !group.wishPicks })} data-santa-wish-picks={group.wishPicks ? "on" : "off"} />
           </div>
-          {/* The app's pixel slider (assets/buttons/20x10slider_*, as the lists' Task / Reward switch): red and on the right
-              when on, grey and on the left when off. data-kind only borrows that switch's knob position. */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={group.wishPicks}
-            aria-labelledby="santa-wish-picks"
-            className="kind-switch mt-1 disabled:cursor-default disabled:opacity-50"
-            data-kind={group.wishPicks ? "reward" : "task"}
-            style={{ backgroundImage: sliderIn(switchColor), "--tone": switchColor } as CSSProperties}
-            disabled={locked || setGroup.isPending}
-            onClick={() => setGroup.mutate({ id: group.id, wishPicks: !group.wishPicks })}
-            data-santa-wish-picks={group.wishPicks ? "on" : "off"}
-          >
-            <span />
-          </button>
-        </div>
-        <details className="border-t border-stone-200 pt-3 dark:border-stone-800" open={openAtFirst || undefined}>
+        )}
+        <details open={openAtFirst || undefined}>
           <summary className="cursor-pointer font-semibold">Pairs and exclusions (optional)</summary>
           <p className="mt-1 text-xs text-stone-500">Set who will draw whom, or who won't draw someone (their partner, say). The draw keeps these, before anyone's wishlist pick.</p>
           {group.members.length < 2 ? (
@@ -374,7 +434,7 @@ export function SantaOrganizer({ id }: { id: string }) {
         {group.assignedAt && <p className="pt-1 text-xs text-stone-500">To add or take out someone, undo the draw first.</p>}
         {/* The link under the names: the user's words. */}
         <div className="mt-3 space-y-2 border-t border-stone-200 pt-3 text-sm dark:border-stone-800">
-          <p>Share the link with your friends/server. After they type in their name, they will see who they are a Secret Santa to and be able to input a wishlist.</p>
+          <p>Share the link with your friends/server. After they type in their name, they will see who they are a Secret Santa to{group.wishlists ? " and be able to input a wishlist" : ""}.</p>
           <div className="flex flex-wrap items-center gap-2">
             <input className="nes-input input min-w-0 flex-1 !py-1 text-xs" value={link} readOnly onFocus={(e) => e.currentTarget.select()} aria-label="Group link" data-santa-link />
             <CopyButton text={link} data-santa-copy-group="" />
@@ -387,6 +447,8 @@ export function SantaOrganizer({ id }: { id: string }) {
           )}
         </div>
       </TileFrame>
+
+      <Gifts group={group} />
 
       <DrawRules group={group} />
 

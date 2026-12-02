@@ -8,7 +8,7 @@ import { useAutoSave } from "../hooks/useAutoSave";
 import { useMe } from "../hooks/useAuth";
 import { readStored, writeStored } from "../lib/storage";
 import type { SantaJoined, SantaPage } from "../types";
-import { SANTA_RED } from "./SecretSanta";
+import { giftWords, SANTA_RED } from "./SecretSanta";
 
 /**
  * The Secret Santa pages opened by a link: no login, so no task bar; Christmas around them (components/Santa/Christmas:
@@ -35,8 +35,8 @@ export function SantaFrame({ children, wide = false }: { children: ReactNode; wi
 const WISHLIST_MAX = 2000;
 const BOX_HEIGHT_KEY = "donegeon.santaWishlistHeight";
 
-/** What they'd like, saved by itself as it is written (no button). */
-function Wishlist({ token, saved }: { token: string; saved: string }) {
+/** What they'd like, saved by itself as it is written (no button). `placeholder`: wishes for the group's kinds of gift. */
+function Wishlist({ token, saved, placeholder }: { token: string; saved: string; placeholder: string }) {
   const saves = useSantaSaves();
   const field = useAutoSave(saved, (wishlist) => saves.wishlist({ token, wishlist }), { delay: 800 });
   return (
@@ -45,7 +45,7 @@ function Wishlist({ token, saved }: { token: string; saved: string }) {
         className="nes-textarea input min-h-32 w-full text-sm"
         value={field.draft}
         maxLength={WISHLIST_MAX}
-        placeholder="A cat in a wizard hat, my OC at the beach…"
+        placeholder={placeholder}
         onChange={(e) => field.onChange(e.target.value)}
         onFocus={field.onFocus}
         onBlur={field.onBlur}
@@ -76,8 +76,9 @@ function WishTags({ wishlist, minHeight }: { wishlist: string; minHeight?: numbe
 }
 
 /**
- * Whom they drew, once the names are drawn, and what that person would like. `onGreen`: straight on the Christmas green
- * (their own link's page), not in a box, so no greys. `tagHeight`: how tall the gift tags are at least.
+ * Whom they drew, once the names are drawn, said for the group's kinds of gift, and what that person would like (with
+ * wishlists on). `onGreen`: straight on the Christmas green (their own link's page), not in a box, so no greys.
+ * `tagHeight`: how tall the gift tags are at least.
  */
 function Drawn({ data, onGreen = false, tagHeight }: { data: SantaPage; onGreen?: boolean; tagHeight?: number }) {
   const muted = onGreen ? "" : "text-stone-500";
@@ -86,9 +87,9 @@ function Drawn({ data, onGreen = false, tagHeight }: { data: SantaPage; onGreen?
     <div className="space-y-2" data-santa-draws={data.draws.name}>
       <p className={onGreen ? "santa-greeting santa-greeting-small" : undefined}>
         <StarIcon />
-        You're drawing for <b className="text-base">{data.draws.name}</b>
+        {giftWords(data.group.gifts).doing} <b className="text-base">{data.draws.name}</b>
       </p>
-      {data.draws.wishlist ? (
+      {!data.group.wishlists ? null : data.draws.wishlist ? (
         <>
           <p className={onGreen ? "santa-greeting santa-greeting-small" : undefined}>They're wishing for:...</p>
           <WishTags wishlist={data.draws.wishlist} minHeight={tagHeight} />
@@ -187,7 +188,7 @@ function NeedIdeas({ token, data }: { token: string; data: SantaPage }) {
                 <div className="mt-1 space-y-1 text-xs">
                   {other.taken && <p className="text-stone-500">{TAKEN_NOTE}</p>}
                   <button type="button" className="nes-btn btn-small" disabled={want.isPending} onClick={() => ask(other.mine ? null : other.id)} data-santa-want={other.mine ? "mine" : ""}>
-                    {other.mine ? "Reserved. Take it back?" : "I'd like to draw this!"}
+                    {other.mine ? "Reserved. Take it back?" : "I'd like to get this!"}
                   </button>
                 </div>
               )}
@@ -229,7 +230,8 @@ function OnProfile({ token, data }: { token: string; data: SantaPage }) {
 
 /**
  * /secretsanta/me/:token, a member's own page, opened by their link with no login: whom they drew (once the names are
- * drawn) and what that person would like, and their own wishlist to write. The words are my drafts.
+ * drawn) and what that person would like, and their own wishlist to write (none of it while the organizer has wishlists
+ * off: then only whom they drew). The words are my drafts.
  */
 export function SantaMePage() {
   const { token = "" } = useParams();
@@ -253,6 +255,7 @@ export function SantaMePage() {
 
   if (error) return <SantaFrame><p className="text-center text-sm text-red-300">{error.message}</p></SantaFrame>;
   if (!data) return <SantaFrame><p className="santa-on-green text-center text-sm">Loading…</p></SantaFrame>;
+  const words = giftWords(data.group.gifts);
 
   return (
     <SantaFrame>
@@ -262,14 +265,16 @@ export function SantaMePage() {
         </p>
         <Drawn data={data} onGreen tagHeight={boxHeight / 2} />
       </div>
-      <section ref={boxRef} className="santa-paper" aria-label="Your wishlist">
-        <p className="text-base font-semibold">What would YOU like drawn as your gift?</p>
-        <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
-        <Wishlist token={token} saved={data.me.wishlist} />
-        <NeedIdeas token={token} data={data} />
-      </section>
+      {data.group.wishlists && (
+        <section ref={boxRef} className="santa-paper" aria-label="Your wishlist">
+          <p className="text-base font-semibold">{words.ask}</p>
+          <p className="mb-2 text-xs text-stone-500">Whoever drew you sees this. Keep your link to yourself: it's yours.</p>
+          <Wishlist token={token} saved={data.me.wishlist} placeholder={words.placeholder} />
+          <NeedIdeas token={token} data={data} />
+        </section>
+      )}
       <OnProfile token={token} data={data} />
-      <WishChanged token={token} data={data} />
+      {data.group.wishlists && <WishChanged token={token} data={data} />}
     </SantaFrame>
   );
 }
@@ -287,11 +292,13 @@ function ProfileSanta({ joined, many }: { joined: SantaJoined; many: boolean }) 
       ) : (
         <>
           <Drawn data={data} />
-          <div className="space-y-1">
-            <p className="text-xs">Your wishlist (whoever drew you sees it)</p>
-            <Wishlist token={joined.token} saved={data.me.wishlist} />
-            <NeedIdeas token={joined.token} data={data} />
-          </div>
+          {data.group.wishlists && (
+            <div className="space-y-1">
+              <p className="text-xs">Your wishlist (whoever drew you sees it)</p>
+              <Wishlist token={joined.token} saved={data.me.wishlist} placeholder={giftWords(data.group.gifts).placeholder} />
+              <NeedIdeas token={joined.token} data={data} />
+            </div>
+          )}
         </>
       )}
     </div>

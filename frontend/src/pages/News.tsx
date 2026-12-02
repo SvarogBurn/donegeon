@@ -1,21 +1,21 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { Link, useParams } from "react-router";
-import { LATEST_ISSUE, Masthead, Paper, paperDate } from "../components/News/Paper";
+import { Masthead, Paper, paperDate } from "../components/News/Paper";
 import { NoteText } from "../components/TaskTree/NoteText";
-import { commitPoints, type Feature, type Project } from "../lib/news";
+import type { Feature, Project } from "../lib/news";
 import { CHANGELOG, FEATURES, PROJECTS } from "../lib/newsContent";
 import { markNewsSeen } from "../lib/newsSeen";
 
 const SECTIONS = [
-  ["whats-new", "What's new"],
   ["projects", "Projects"],
-  ["stories", "Stories"],
+  ["stories", "Community"],
 ] as const;
 
-/** A feature as the issue's lead article, with the commits' points it gathers under it. */
+/**
+ * A feature as the issue's lead article. The commits it gathers aren't listed under it: they only stay out of the
+ * changelog.
+ */
 function Article({ feature }: { feature: Feature }) {
-  // Two commits with the same message are one point.
-  const points = [...new Set(feature.commits.flatMap((commit) => commitPoints(commit.subject)))];
   return (
     <section className="space-y-2 after:block after:clear-both" data-news-feature={feature.slug}>
       <h2 className="news-heading text-xl sm:text-2xl">{feature.title}</h2>
@@ -23,26 +23,27 @@ function Article({ feature }: { feature: Feature }) {
         No. {feature.issue}
         {feature.date && ` · ${paperDate(feature.date)}`}
       </p>
-      {/* Its "photo": the paper itself, drawn big. */}
-      <figure className="mb-2 space-y-1 sm:float-right sm:ml-4 sm:w-56" aria-hidden>
-        <div className="flex h-36 items-center justify-center">
-          <span className="tab-icon tab-icon-newspaper !size-[calc(42*var(--u))] !bg-size-[calc(38*var(--u))] max-w-full" />
-        </div>
-        <figcaption className="news-dateline text-center">Fresh off the press</figcaption>
+      {/* Its photo on the right, the text running round it and on under it, as in a paper; without one of its own, the
+          paper itself, drawn big. */}
+      <figure className="float-right mb-2 ml-4 w-32 space-y-1 sm:w-56" {...(!feature.image && { "aria-hidden": true })}>
+        {feature.image ? (
+          <img src={feature.image} alt={feature.caption} className="w-full [image-rendering:pixelated]" data-news-feature-photo />
+        ) : (
+          <div className="flex h-24 items-center justify-center sm:h-36">
+            <span className="tab-icon tab-icon-newspaper !size-[calc(28*var(--u))] !bg-size-[calc(25*var(--u))] max-w-full sm:!size-[calc(42*var(--u))] sm:!bg-size-[calc(38*var(--u))]" />
+          </div>
+        )}
+        {(feature.caption || !feature.image) && <figcaption className="news-dateline text-center">{feature.caption || "Fresh off the press"}</figcaption>}
       </figure>
-      {feature.body && <NoteText text={feature.body} className="text-sm" />}
-      {points.length > 0 && (
-        <div className="news-section clear-both space-y-1 p-3 text-xs">
-          <p className="news-dateline">In this update</p>
-          <ul className="space-y-0.5">
-            {points.map((point, i) => (
-              <li key={i} className="flex gap-2">
-                <span aria-hidden className="note-bullet" />
-                {point}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {/* A plain block, not the note's own flow-root, so its lines wrap round the photo. */}
+      {feature.body && <NoteText text={feature.body} className="!block text-sm" />}
+      {/* Its last line, when it has one: the whole sentence leads to its page. */}
+      {feature.link && (
+        <p className="text-center text-sm">
+          <Link to={feature.link} data-news-feature-link>
+            {feature.linkText}
+          </Link>
+        </p>
       )}
     </section>
   );
@@ -70,7 +71,7 @@ function BackIssues({ issue }: { issue: number }) {
       )}
       {FEATURES.length > 1 && (
         <section id="issues" className="news-section scroll-mt-20 space-y-2 p-3 text-sm" data-news-issues>
-          <h3 className="news-dateline">Back issues</h3>
+          <h3 className="news-dateline">Archive</h3>
           <ol className="space-y-1">
             {FEATURES.map((feature) => (
               <li key={feature.slug}>
@@ -191,14 +192,14 @@ export function NewsPage() {
     if (shown.current !== lead?.issue) go("whats-new");
     shown.current = lead?.issue;
   }, [lead?.issue]);
-  const sections = FEATURES.length > 1 ? [...SECTIONS.slice(0, 1), ["issues", "Back issues"] as const, ...SECTIONS.slice(1)] : SECTIONS;
+  const sections = FEATURES.length > 1 ? [...SECTIONS, ["issues", "Archive"] as const] : SECTIONS;
 
   return (
     <Paper label="News">
       <Masthead
         issue={lead?.issue}
-        // A back issue is dated its own day.
-        day={lead && lead.issue !== LATEST_ISSUE ? lead.date : undefined}
+        // Each issue, the latest too, is dated the day it came out (today only when there is none yet).
+        day={lead?.date}
         links={sections.map(([id, label]) => (
           <button key={id} type="button" className="uppercase hover:underline" onClick={() => go(id)}>
             {label}
@@ -206,7 +207,7 @@ export function NewsPage() {
         ))}
       />
       <div id="whats-new" className="scroll-mt-20 gap-6 space-y-6 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] lg:space-y-0" data-text="box">
-        <div className="space-y-10">
+        <div>
           {lead ? (
             <Article feature={lead} />
           ) : asked !== undefined ? (
@@ -216,7 +217,6 @@ export function NewsPage() {
           ) : (
             <p className="news-soft text-sm">No articles yet: what's new is in the changelog.</p>
           )}
-          {FEATURES.length > 1 && <BackIssues issue={lead?.issue ?? 0} />}
         </div>
         <Changelog />
       </div>
@@ -239,6 +239,8 @@ export function NewsPage() {
           </Link>
         </div>
       </div>
+      {/* The other issues, at the very bottom: the one before and after, and all of them. */}
+      {FEATURES.length > 1 && <BackIssues issue={lead?.issue ?? 0} />}
     </Paper>
   );
 }

@@ -3,12 +3,42 @@ import { ChristmasBackdrop, Garland, SantaTitle, SnowField } from "../components
 import { useSantas, useStartSantaGroup } from "../hooks/santa";
 import { useMe } from "../hooks/useAuth";
 import { formatDay, localDay } from "../lib/dates";
+import type { SantaGift } from "../types";
 
 /** The Secret Santa boxes' red. */
 export const SANTA_RED = "#ac3232";
 
 /** "Names drawn on 01/12", or not yet. */
 export const drawnText = (assignedAt: string | null) => (assignedAt ? `Names drawn on ${formatDay(localDay(new Date(assignedAt)))}` : "Names not drawn yet");
+
+/** Each kind of gift as the organizer picks it, and wishes for it (the wishlist's placeholder). */
+export const GIFT_KINDS: Record<SantaGift, { label: string; examples: [string, string] }> = {
+  draw: { label: "Draw something", examples: ["a cat in a wizard hat", "my OC at the beach"] },
+  write: { label: "Write a little story", examples: ["a knight who's scared of the dark", "us two as pirates"] },
+  buy: { label: "Buy a gift", examples: ["fuzzy socks", "a book I've been eyeing"] },
+};
+
+const ONE_GIFT: Record<SantaGift, { doing: string; ask: string }> = {
+  draw: { doing: "You're drawing for", ask: "What would YOU like drawn as your gift?" },
+  write: { doing: "You're writing a story for", ask: "What would YOU like a story about?" },
+  buy: { doing: "You're getting a gift for", ask: "What would YOU like as your gift?" },
+};
+
+/**
+ * What a member's page says for the group's kinds of gift: "You're … <name>", the wishlist's question and its
+ * placeholder. More than one kind: any of them, so the words fit all.
+ */
+export function giftWords(gifts: SantaGift[]) {
+  const kinds = gifts.length ? gifts : (["draw"] as const);
+  // One kind: its two wishes; more: the first of each.
+  const wishes = (kinds.length === 1 ? GIFT_KINDS[kinds[0]].examples : kinds.map((gift) => GIFT_KINDS[gift].examples[0])).join(", ");
+  const placeholder = `${wishes[0].toUpperCase()}${wishes.slice(1)}…`;
+  if (kinds.length === 1) return { ...ONE_GIFT[kinds[0]], placeholder };
+  const names = { draw: "a drawing", write: "a story", buy: "a gift" };
+  const list = kinds.map((gift) => names[gift]);
+  const any = `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}`;
+  return { doing: "You're the Secret Santa for", ask: `What would YOU like? ${any[0].toUpperCase()}${any.slice(1)}: any of them works.`, placeholder };
+}
 
 /**
  * /secretsanta, the page to send people to (from the News too, and /santa, /secret-santa): Christmas all round and one

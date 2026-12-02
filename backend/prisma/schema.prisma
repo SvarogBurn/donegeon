@@ -513,6 +513,10 @@ model SantaGroup {
   assignedAt DateTime?
   // Whether members may ask to draw someone by their wishlist before the draw (the organizer's switch).
   wishPicks  Boolean   @default(true)
+  // What they give each other (shared/constants SANTA_GIFTS: "draw", "write", "buy"), one or more; drawing at first.
+  gifts      String[]  @default(["draw"])
+  // Whether members write wishlists at all (the organizer's switch): off, everyone gets just a name. Those written stay.
+  wishlists  Boolean   @default(true)
   createdAt  DateTime  @default(now())
 
   owner   User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)

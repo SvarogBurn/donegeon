@@ -57,3 +57,10 @@ export type CheerLine = (typeof CHEER_LINES)[number];
 export const FACE_ICON_MAX = 3400;
 /** The longest the assistant's face (JacksonBot's chip on the tasks it changed) can be, as a PNG data URL: a small pixel picture. */
 export const HELPER_ICON_MAX = 60_000;
+
+/**
+ * What a Secret Santa group gives each other, any of them (the organizer's pick, at least one): a drawing, a little
+ * story written, a gift bought. A group made before there was a pick draws.
+ */
+export const SANTA_GIFTS = ["draw", "write", "buy"] as const;
+export type SantaGift = (typeof SANTA_GIFTS)[number];

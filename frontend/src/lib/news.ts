@@ -23,6 +23,12 @@ export interface Feature {
   commits: Commit[];
   /** In the markup of a note. */
   body: string;
+  /** A page in the app the article ends by leading to ("/secretsanta"), and the words that lead there; "" = none. */
+  link: string;
+  linkText: string;
+  /** Its photo's address (a picture put beside the file), if it has one that was found, and the words under it. */
+  image: string | null;
+  caption: string;
 }
 
 export interface ChangeDay {
@@ -79,18 +85,26 @@ export const hiddenHashes = (raw: string) =>
     .map((line) => line.trim().split(/\s+/)[0])
     .filter((word) => word && !word.startsWith("#"));
 
+/** The address of a picture named in a file (`image: x.png`), among the pictures beside it ({path: address}). */
+const pictureIn = (images: Record<string, string>, name: string | undefined) => {
+  const found = name && Object.keys(images).find((imagePath) => imagePath.endsWith(`/${name}`));
+  return found ? images[found] : null;
+};
+
 /**
  * The features, newest first, from their files ({path: text}), each its issue's number (the oldest 1); a hash in none
- * of the commits is left out of it.
+ * of the commits is left out of it. `images` are the pictures beside them, {path: address}.
  */
-export function featuresFrom(files: Record<string, string>, log: Commit[]): Feature[] {
+export function featuresFrom(files: Record<string, string>, log: Commit[], images: Record<string, string> = {}): Feature[] {
   const features = Object.entries(files)
     .map(([path, raw]) => {
       const { data, body } = parseFrontMatter(raw);
       const written = (data.commits ?? "").split(/[\s,]+/).filter(Boolean);
       const commits = log.filter((commit) => written.some((hash) => names(hash, commit.hash)));
       const date = isLocalDate(data.date) ? data.date : commits.reduce((newest, commit) => (commit.date > newest ? commit.date : newest), "");
-      return { slug: fileSlug(path), issue: 0, title: data.title || fileSlug(path), date, commits, body };
+      // Only a page of the app's own: an address of another site, or none, is no link.
+      const link = data.link?.startsWith("/") && !data.link.startsWith("//") ? data.link : "";
+      return { slug: fileSlug(path), issue: 0, title: data.title || fileSlug(path), date, commits, body, link, linkText: link ? data.linkText || "Read more" : "", image: pictureIn(images, data.image), caption: data.caption ?? "" };
     })
     .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
   features.forEach((feature, i) => (feature.issue = features.length - i));
@@ -114,10 +128,7 @@ export function changelog(log: Commit[], features: Feature[], hidden: string[]):
 
 /** The projects, by their `order` (lowest first), then name. `images` are the pictures beside them, {path: address}. */
 export function projectsFrom(files: Record<string, string>, images: Record<string, string>): Project[] {
-  const picture = (name: string | undefined) => {
-    const found = name && Object.keys(images).find((imagePath) => imagePath.endsWith(`/${name}`));
-    return found ? images[found] : null;
-  };
+  const picture = (name: string | undefined) => pictureIn(images, name);
   return Object.entries(files)
     .map(([path, raw]) => {
       const { data, body } = parseFrontMatter(raw);

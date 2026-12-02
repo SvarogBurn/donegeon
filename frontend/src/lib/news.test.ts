@@ -44,6 +44,24 @@ describe("featuresFrom", () => {
     ]);
     expect(features[0]).toMatchObject({ title: "Notifications", body: "Remind me." });
     expect(features[2].title).toBe("nothing");
+    expect(features[0]).toMatchObject({ link: "", linkText: "" });
+  });
+
+  it("ends an article with a link to a page of the app, never to another site", () => {
+    const [inApp, plain, away] = ["/secretsanta\nlinkText: Come play", "/news/events/x", "https://example.com"].map(
+      (link) => featuresFrom({ "news/features/a.md": `---\ntitle: A\nlink: ${link}\n---\n` }, LOG)[0],
+    );
+    expect(inApp).toMatchObject({ link: "/secretsanta", linkText: "Come play" });
+    expect(plain).toMatchObject({ link: "/news/events/x", linkText: "Read more" });
+    expect(away).toMatchObject({ link: "", linkText: "" });
+  });
+
+  it("has the photo named, when it is beside the file, and its caption", () => {
+    const files = { "news/features/a.md": "---\ntitle: A\nimage: deer.svg\ncaption: On the snow\n---\n", "news/features/b.md": "---\ntitle: B\nimage: gone.png\ndate: 2026-01-01\n---\n" };
+    const features = featuresFrom(files, LOG, { "news/features/deer.svg": "/assets/deer-123.svg" });
+    const [a, b] = ["a", "b"].map((slug) => features.find((feature) => feature.slug === slug)!);
+    expect(a).toMatchObject({ image: "/assets/deer-123.svg", caption: "On the snow" });
+    expect(b).toMatchObject({ image: null, caption: "" });
   });
 });
 

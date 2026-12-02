@@ -28,13 +28,15 @@ export function Paper({ children, label }: { children: ReactNode; label: string 
 
 /** The latest issue's number (one more with each feature written), 0 before the first. */
 export const LATEST_ISSUE = FEATURES[0]?.issue ?? 0;
+/** The day the latest issue came out ("" before the first, or when it has no date). */
+export const LATEST_DATE = FEATURES[0]?.date ?? "";
 
 /**
- * The paper's name across the top, in its blackletter, and the strip under it: the day, the issue (the latest, today,
- * unless a back issue's `issue` and `day` are given) and `links`. `small` is the event pages' masthead: the name
- * smaller, back to the front page.
+ * The paper's name across the top, in its blackletter, and the strip under it: the day the issue came out, the issue
+ * (the latest, and its day, unless a back issue's `issue` and `day` are given; today only before the first issue) and
+ * `links`. `small` is the event pages' masthead: the name smaller, back to the front page.
  */
-export function Masthead({ small = false, issue = LATEST_ISSUE, day = localDate(), links }: { small?: boolean; issue?: number; day?: string; links?: ReactNode }) {
+export function Masthead({ small = false, issue = LATEST_ISSUE, day = LATEST_DATE || localDate(), links }: { small?: boolean; issue?: number; day?: string; links?: ReactNode }) {
   return (
     <header className="space-y-3">
       {small ? (

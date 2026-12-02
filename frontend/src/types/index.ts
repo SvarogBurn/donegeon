@@ -1,9 +1,10 @@
 import type { DeadlineToday, FeedbackKind, HitKind, ListKind, RepeatUnit, ShareKey, TextFont, TickedTasks } from "../../../shared/enums";
 import type { EventState } from "../../../shared/events";
+import type { SantaGift } from "../../../shared/constants";
 import type { Health as HealthRules, RestRange } from "../../../shared/health";
 
 // The fixed choices are shared with the server (shared/enums.ts).
-export type { DeadlineToday, FeedbackKind, HitKind, ListKind, RepeatUnit, ShareKey, TextFont, TickedTasks };
+export type { DeadlineToday, FeedbackKind, HitKind, ListKind, RepeatUnit, SantaGift, ShareKey, TextFont, TickedTasks };
 
 // The rest is mirrored by hand from what the server sends (its Prisma models); the rules both sides follow are in shared/.
 import type { DashboardLayout } from "../lib/tileLayout";
@@ -418,6 +419,10 @@ export interface SantaGroup {
   assignedAt: string | null;
   /** Whether members may ask to draw someone by their wishlist. */
   wishPicks: boolean;
+  /** What they give each other, one or more. */
+  gifts: SantaGift[];
+  /** Whether members write wishlists at all. */
+  wishlists: boolean;
   members: SantaMember[];
 }
 
@@ -434,8 +439,8 @@ export interface SantaOther {
 
 /** A member's own page, opened by their link. */
 export interface SantaPage {
-  /** wishPicks: the organizer lets members ask to draw a wishlist. */
-  group: { assignedAt: string | null; wishPicks: boolean };
+  /** wishPicks: the organizer lets members ask to draw a wishlist; gifts: what they give; wishlists: off, none is shown or written. */
+  group: { assignedAt: string | null; wishPicks: boolean; gifts: SantaGift[]; wishlists: boolean };
   /** onAccount: on someone's Donegeon profile (by username). wants: the wishlist they asked to draw (it may be empty now). */
   me: { name: string; wishlist: string; onAccount: boolean; wants: { wishlist: string; taken: boolean } | null };
   /** before: their wishlist as last seen here, when they have changed it since ("" = they had none). */

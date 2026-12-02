@@ -1,4 +1,4 @@
-import type { SantaGroup, SantaJoined, SantaPage } from "../types";
+import type { SantaGift, SantaGroup, SantaJoined, SantaPage } from "../types";
 import { api } from "./client";
 
 const at = (id: string) => `/santa/${encodeURIComponent(id)}`;
@@ -16,8 +16,8 @@ export type SantaMemberInput = { name?: string; username?: string; email?: strin
 export const addSantaMember = ({ id, ...body }: SantaMemberInput & { id: string }) => api<{ id: string }>(`${at(id)}/members`, { method: "POST", body });
 export const editSantaMember = ({ id, memberId, ...body }: SantaMemberInput & { id: string; memberId: string }) => api(`${at(id)}/members/${encodeURIComponent(memberId)}`, { method: "PATCH", body });
 export const removeSantaMember = ({ id, memberId }: { id: string; memberId: string }) => api(`${at(id)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" });
-/** The organizer's switch: members may ask to draw someone by their wishlist. */
-export const setSantaGroup = ({ id, ...body }: { id: string; wishPicks: boolean }) => api(at(id), { method: "PATCH", body });
+/** The organizer's picks: members may ask to draw someone by their wishlist, what they give, whether there are wishlists. */
+export const setSantaGroup = ({ id, ...body }: { id: string; wishPicks?: boolean; gifts?: SantaGift[]; wishlists?: boolean }) => api(at(id), { method: "PATCH", body });
 /** One person's rules: whom they will draw (null = anyone), whom they won't. */
 export const setSantaRules = ({ id, memberId, ...body }: { id: string; memberId: string; pairedId?: string | null; excludes?: string[] }) => api(`${at(id)}/members/${encodeURIComponent(memberId)}/rules`, { method: "PATCH", body });
 export const drawNames = (id: string) => api<{ assignedAt: string }>(`${at(id)}/assign`, { method: "POST" });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Router, type Request } from "express";
 import { z } from "zod";
+import { SANTA_GIFTS } from "../../../shared/constants.js";
 import { HttpError, notFound } from "../lib/httpError.js";
 import { LoginLimit } from "../lib/loginLimit.js";
 import { prisma } from "../lib/prisma.js";
@@ -25,7 +26,16 @@ const newMember = z.object({ name: memberName, username, email });
 const memberPatch = z.object({ name: memberName.optional(), username, email });
 const wishlistInput = z.object({ wishlist: z.string().trim().max(SANTA_WISHLIST_MAX, `At most ${SANTA_WISHLIST_MAX} characters`) });
 const wantInput = z.object({ id: z.string().min(1).max(100).nullable() });
-const groupPatch = z.object({ wishPicks: z.boolean() });
+const groupPatch = z.object({
+  wishPicks: z.boolean().optional(),
+  // Kept in SANTA_GIFTS' order, each once.
+  gifts: z
+    .array(z.enum(SANTA_GIFTS))
+    .min(1, "Pick at least one kind of gift")
+    .transform((gifts) => SANTA_GIFTS.filter((gift) => gifts.includes(gift)))
+    .optional(),
+  wishlists: z.boolean().optional(),
+});
 const memberId = z.string().min(1).max(100);
 const rulesInput = z.object({ pairedId: memberId.nullable().optional(), excludes: z.array(memberId).max(SANTA_MAX).optional() });
 const whoInput = z.object({ name: z.string().trim().min(1, "Write your name").max(SANTA_NAME_MAX) });
@@ -127,16 +137,19 @@ santaRouter.get("/:id", async (req, res) => {
     code: group.code,
     assignedAt: group.assignedAt,
     wishPicks: group.wishPicks,
+    gifts: group.gifts,
+    wishlists: group.wishlists,
     members: members.map(({ wishlist, excludes, ...member }) => ({ ...member, hasWishlist: !!wishlist, excludes: excludes.map((exclusion) => exclusion.getterId) })),
   });
 });
 
-// The organizer's switch: whether members may ask to draw someone by their wishlist. Before the draw only.
+// The organizer's picks: whether members may ask to draw someone by their wishlist (before the draw only), what they
+// give each other, and whether there are wishlists at all (both any time: they change only what the pages say and show).
 santaRouter.patch("/:id", async (req, res) => {
   const group = await ownGroup(req);
-  assertNotDrawn(group);
-  const { wishPicks } = groupPatch.parse(req.body);
-  await prisma.santaGroup.update({ where: { id: group.id }, data: { wishPicks } });
+  const { wishPicks, gifts, wishlists } = groupPatch.parse(req.body);
+  if (wishPicks !== undefined && wishPicks !== group.wishPicks) assertNotDrawn(group);
+  await prisma.santaGroup.update({ where: { id: group.id }, data: { wishPicks, gifts, wishlists } });
   res.status(204).end();
 });
 
@@ -238,7 +251,7 @@ santaRouter.post("/:id/assign", async (req, res) => {
   if (members.length < SANTA_MIN) throw new HttpError(409, `Add at least ${SANTA_MIN} people first`);
   let pairs: Map<string, string>;
   try {
-    pairs = drawPairs(members.map((member) => member.id), Math.random, { fixed: rules.fixed, excluded: rules.excluded, wants: group.wishPicks ? wantsInOrder(members) : [] });
+    pairs = drawPairs(members.map((member) => member.id), Math.random, { fixed: rules.fixed, excluded: rules.excluded, wants: group.wishPicks && group.wishlists ? wantsInOrder(members) : [] });
   } catch (error) {
     if (error instanceof NoDrawError) throw new HttpError(409, "These pairs and exclusions leave no possible draw: loosen some");
     throw error;
@@ -312,10 +325,15 @@ async function memberByToken(req: Request) {
   checkTries(req);
   const member = await prisma.santaMember.findUnique({
     where: { token: String(req.params.token) },
-    select: { id: true, token: true, groupId: true, name: true, wishlist: true, username: true, seenWish: true, wantsId: true, wantedAt: true, group: { select: { assignedAt: true, wishPicks: true } }, draws: { select: { name: true, wishlist: true } } },
+    select: { id: true, token: true, groupId: true, name: true, wishlist: true, username: true, seenWish: true, wantsId: true, wantedAt: true, group: { select: { assignedAt: true, wishPicks: true, gifts: true, wishlists: true } }, draws: { select: { name: true, wishlist: true } } },
   });
   return member ?? wrongTry(req, new HttpError(404, "This link doesn't lead to anyone: ask your organizer for yours"));
 }
+
+/** The organizer turned wishlists off: none is written or asked for (those written stay, for when they are on again). */
+const assertWishlists = (group: { wishlists: boolean }) => {
+  if (!group.wishlists) throw new HttpError(409, "The organizer turned off wishlists");
+};
 
 /** No login: the links themselves are the key. */
 export const santaLinkRouter = Router();
@@ -327,8 +345,14 @@ export const santaLinkRouter = Router();
 // ask they overrule looks like any other, and the draw quietly leaves it out.
 // `draws.before`: what that person's wishlist was when this member last saw it, when it has changed since (their page
 // says so until they close the note: /seen). The first look after the draw is only noted.
+// With wishlists off (`group.wishlists`), none is shown, nobody's: whom they draw by name only.
 santaLinkRouter.get("/me/:token", async (req, res) => {
   const member = await memberByToken(req);
+  if (!member.group.wishlists) {
+    const draws = member.group.assignedAt && member.draws ? { name: member.draws.name, wishlist: "" } : null;
+    res.json({ group: member.group, me: { name: member.name, wishlist: "", onAccount: !!member.username, wants: null }, draws, others: [] });
+    return;
+  }
   const everyone = await prisma.santaMember.findMany({ where: { groupId: member.groupId }, select: { id: true, wishlist: true, wantsId: true, wantedAt: true } });
   const others = everyone.filter((other) => other.id !== member.id && other.wishlist);
   // Asked for someone whose wishlist is now empty: still asked, so the page can say so (and take it back).
@@ -349,6 +373,7 @@ santaLinkRouter.get("/me/:token", async (req, res) => {
 
 santaLinkRouter.put("/me/:token/wishlist", async (req, res) => {
   const member = await memberByToken(req);
+  assertWishlists(member.group);
   const { wishlist } = wishlistInput.parse(req.body);
   await prisma.santaMember.update({ where: { id: member.id }, data: { wishlist: wishlist || null } });
   res.status(204).end();
@@ -360,6 +385,7 @@ santaLinkRouter.put("/me/:token/want", async (req, res) => {
   const member = await memberByToken(req);
   assertNotDrawn(member.group);
   const { id } = wantInput.parse(req.body);
+  if (id !== null) assertWishlists(member.group);
   if (id !== null && !member.group.wishPicks) throw new HttpError(409, "The organizer turned off picking by wishlist");
   if (id === null) {
     await prisma.santaMember.update({ where: { id: member.id }, data: { wantsId: null, wantedAt: null } });
@@ -379,7 +405,7 @@ santaLinkRouter.put("/me/:token/want", async (req, res) => {
 santaLinkRouter.post("/me/:token/seen", async (req, res) => {
   const member = await memberByToken(req);
   const { wishlist } = wishlistInput.parse(req.body);
-  if (member.group.assignedAt && member.draws) await prisma.santaMember.update({ where: { id: member.id }, data: { seenWish: wishlist } });
+  if (member.group.assignedAt && member.draws && member.group.wishlists) await prisma.santaMember.update({ where: { id: member.id }, data: { seenWish: wishlist } });
   res.status(204).end();
 });
 

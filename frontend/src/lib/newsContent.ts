@@ -8,11 +8,12 @@ import { changelog, featuresFrom, hiddenHashes, projectsFrom } from "./news";
  * folders named here are read, so news/README.md is not a page.
  */
 const featureFiles = import.meta.glob<string>("../../../news/features/*.md", { query: "?raw", import: "default", eager: true });
+const featureImages = import.meta.glob<string>("../../../news/features/*.{png,jpg,jpeg,gif,webp,svg}", { query: "?url", import: "default", eager: true });
 const projectFiles = import.meta.glob<string>("../../../news/projects/*.md", { query: "?raw", import: "default", eager: true });
 const projectImages = import.meta.glob<string>("../../../news/projects/*.{png,jpg,jpeg,gif,webp,svg}", { query: "?url", import: "default", eager: true });
 const eventFiles = import.meta.glob<string>("../../../news/events/*.md", { query: "?raw", import: "default", eager: true });
 
-export const FEATURES = featuresFrom(featureFiles, commits);
+export const FEATURES = featuresFrom(featureFiles, commits, featureImages);
 export const CHANGELOG = changelog(commits, FEATURES, hiddenHashes(hidden));
 export const PROJECTS = projectsFrom(projectFiles, projectImages);
 /** The story events, the latest to open first. */
