@@ -220,7 +220,8 @@ function Gifts({ group }: { group: SantaGroup }) {
   const setGroup = useSetSantaGroup();
   // Ticked here at once, while it saves.
   const [ticked, setTicked] = useState<SantaGift[] | null>(null);
-  const gifts = ticked ?? group.gifts;
+  // None on a group kept from before the kinds of gift (see giftWords): drawing, the database's default.
+  const gifts = ticked ?? group.gifts ?? ["draw"];
   const toggle = (gift: SantaGift) => {
     const next = gifts.includes(gift) ? gifts.filter((one) => one !== gift) : SANTA_GIFTS.filter((one) => one === gift || gifts.includes(one));
     if (!next.length) return;

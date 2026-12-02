@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FADE_SECONDS, hasLanded, makePieces, makePop, pieceAt, PIXEL, showerOpacity, SHOWER_SECONDS, stepPiece, type Piece } from "./confetti";
+import { FADE_SECONDS, hasLanded, makePieces, makePop, pieceAt, PIXEL, showerOpacity, SHOWER_SECONDS, SNOW_COLORS, stepPiece, WINTER_COLORS, type Piece } from "./confetti";
 
 const STEP = 1 / 60;
 const fly = (piece: Piece, seconds: number) => {
@@ -16,6 +16,27 @@ describe("makePieces", () => {
     expect(left.every((piece) => piece.speedX > 0)).toBe(true);
     expect(pieces.filter((piece) => piece.x >= 1000).every((piece) => piece.speedX < 0)).toBe(true);
     expect(pieces.every((piece) => piece.y <= 0)).toBe(true);
+  });
+});
+
+describe("in winter", () => {
+  const winterColors = new Set([...WINTER_COLORS.flat(), ...SNOW_COLORS]);
+  it("is in the Christmas colours, with snowflakes among them", () => {
+    const pieces = [...makePieces(1000, 800, Math.random, true), ...makePop(1000, 800, Math.random, true)];
+    expect(pieces.every((piece) => winterColors.has(piece.front) && winterColors.has(piece.back))).toBe(true);
+    expect(pieces.some((piece) => piece.snow)).toBe(true);
+    expect(pieces.some((piece) => !piece.snow)).toBe(true);
+  });
+  it("draws a snowflake as a square that doesn't tumble", () => {
+    const flake = makePieces(1000, 800, Math.random, true).find((piece) => piece.snow)!;
+    for (let time = 0; time < 3; time += 0.07) {
+      const drawn = pieceAt(flake, time);
+      expect(drawn.height).toBe(flake.width);
+      expect(drawn.color).toBe(flake.front);
+    }
+  });
+  it("is the usual confetti out of season", () => {
+    expect(makePieces(1000, 800).some((piece) => piece.snow || winterColors.has(piece.front))).toBe(false);
   });
 });
 

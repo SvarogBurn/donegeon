@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { usePoints } from "../../hooks/points";
 import { usePublishCard } from "../../hooks/people";
-import { useFreezeOff, useHealthOff, useMe, usePointsOff } from "../../hooks/useAuth";
+import { useFreezeOff, useHealthOff, useMe, usePointsOff, useWinter } from "../../hooks/useAuth";
 import { addDays } from "../../../../shared/dates";
 import { formatDay } from "../../lib/dates";
 import { useOnline } from "../../lib/offline/online";
@@ -15,6 +15,7 @@ import { USER_BOX_COLORS } from "../../lib/frameTones";
 import { cardSheet } from "../../lib/people";
 import type { Health } from "../../types";
 import { TileFrame } from "../Tiles/TileFrame";
+import { Snowfall, WinterGarland } from "../Winter/Winter";
 import { CellBar, ExpBar, Hearts } from "./Bars";
 import { RestToday } from "./RestDays";
 import { CharacterEditor } from "./CharacterEditor";
@@ -71,6 +72,8 @@ export function CharacterSheet() {
   // Open, maybe with something new tried on.
   const [editing, setEditing] = useState<{ trying?: Look } | null>(null);
   const isPhone = useIsPhone();
+  // 1 December to 9 January (lib/season.ts): a garland over the box, and snow, a tree and presents round the character.
+  const winter = useWinter();
 
   const values = collected && builtInStats({ ...collected, today, balance: points.data?.balance ?? null, frozen: health?.frozen });
   // No points stat while the points system is off; it stays picked for when they are back.
@@ -98,11 +101,13 @@ export function CharacterSheet() {
       color={USER_BOX_COLORS.character}
       data-character
     >
+      {winter && <WinterGarland />}
       {progress && !profile.hideNews && !profile.calm && <Unlocked progress={progress} profile={profile} knockedOut={unlocks.knockedOut} onTry={(reward) => setEditing({ trying: tryOn(look, reward) })} onSeen={(seen) => save({ ...profile, seen })} />}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="flex flex-none flex-col items-center gap-2 sm:w-[calc(var(--u)*76)]">
-          <div className="character-stage max-sm:w-full max-sm:!px-0">
-            <CharacterSprite look={shown} scale={2} fit={isPhone} cover={bodyOf(shown).toEdge} label={`${name}, the character`} />
+          <div className="character-stage max-sm:w-full max-sm:!px-0" data-winter-stage={winter || undefined}>
+            {winter && <Snowfall count={10} className="winter-stage-snow" small="calc(2 * var(--u))" big="calc(2 * var(--u))" />}
+            <CharacterSprite look={shown} scale={2} fit={isPhone} cover={bodyOf(shown).toEdge} label={`${name}, the character`} winter={winter} />
           </div>
           <p className="text-xs text-stone-500" data-character-title>
             {shownTitle(profile.title, unlocks.progress).name}

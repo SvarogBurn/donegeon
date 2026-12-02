@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
 import { hasLanded, makePieces, makePop, pieceAt, showerOpacity, SHOWER_SECONDS, stepPiece } from "../lib/confetti";
+import { winterOnPage } from "../lib/season";
 
 // A frame after a stall (the tab in the background) moves on by this at most, so nothing jumps.
 const LONGEST_STEP = 1 / 30;
 
-/** A shower of confetti over the page, or with `pop` a quick burst that falls to the ground: it plays once, then says so. */
+/**
+ * A shower of confetti over the page, or with `pop` a quick burst that falls to the ground: it plays once, then says so.
+ * In winter (lib/season.ts) it is snowflakes and the Christmas colours.
+ */
 export function Confetti({ pop = false, onEnd }: { pop?: boolean; onEnd: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -14,7 +18,7 @@ export function Confetti({ pop = false, onEnd }: { pop?: boolean; onEnd: () => v
     if (!ctx) return onEnd();
     el.width = window.innerWidth;
     el.height = window.innerHeight;
-    let pieces = (pop ? makePop : makePieces)(el.width, el.height);
+    let pieces = (pop ? makePop : makePieces)(el.width, el.height, Math.random, winterOnPage());
     let time = 0;
     let last = performance.now();
     let frame = requestAnimationFrame(function draw(now) {

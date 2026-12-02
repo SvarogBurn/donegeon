@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSevenTaps } from "../../hooks/useSevenTaps";
+import { useWinter } from "../../hooks/useAuth";
 import { BODIES, bodyOf, choiceOf, materialsOf, materialsWorn, type Look } from "../../lib/character/bodies";
 import { CLOTH_COLORS, FUR_COLORS } from "../../lib/character/ramps";
 import { earnedTitles, shownTitle } from "../../lib/character/titles";
@@ -143,6 +144,8 @@ export function LookSection({ look, setLook, draft, set, username, unlocks, togg
   const lockText = (reward: Reward | null) => (reward ? requirementOf(reward) : undefined);
   const undiscovered = Boolean(bodyLock(unlocks, body.id));
   const tap = useSevenTaps(toggleDevMode);
+  // In winter (lib/season.ts) the character is tried on in the snow, as the sheet shows it.
+  const winter = useWinter();
 
   // A colour picked on one body stays for the next where it has the same material ("fur", "eyes"), and choices stay
   // for going back; what the body doesn't have is dropped when saved.
@@ -159,8 +162,8 @@ export function LookSection({ look, setLook, draft, set, username, unlocks, togg
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start" data-editor-section="look">
       <div className="sticky top-0 z-10 flex w-full flex-none flex-col items-center gap-2 bg-stone-100 pb-2 sm:top-3 sm:w-auto sm:bg-transparent sm:pb-0 dark:bg-stone-950 sm:dark:bg-transparent">
-        <div className="character-stage" onClick={tap}>
-          <CharacterSprite look={look} scale={3} cover={body.toEdge} silhouette={undiscovered} label={undiscovered ? "A body not yet discovered" : `${username}, as customized`} />
+        <div className="character-stage" onClick={tap} data-winter-stage={winter || undefined}>
+          <CharacterSprite look={look} scale={3} cover={body.toEdge} silhouette={undiscovered} winter={winter} label={undiscovered ? "A body not yet discovered" : `${username}, as customized`} />
         </div>
         <button type="button" className="nes-btn btn-small" onClick={() => setLook(() => randomLook(unlocks))} data-creator-random>
           Random

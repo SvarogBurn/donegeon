@@ -1,0 +1,282 @@
+/*
+ * Winter art (Winter.tsx): the Secret Santa pages' and the winter decorations' (lib/season.ts, 1 December to 9 January).
+ * The decorations hang off html[data-winter], on the page while they show (AppShell). In no layer, as NES.css is, so
+ * the boxes' own rules (in @layer components) don't win over these. Nothing moves under reduced motion or in Distraction free. The theme comes
+ * from index.css's own dark variant (a box's forced theme too), hence the reference.
+ */
+@reference "../../index.css";
+
+/* One picture, or one frame of a sheet, its pixels kept square-edged. */
+.winter-art {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+/* Shown from a small tablet up only. */
+@media (width < 40rem) {
+  .winter-wide-only {
+    display: none !important;
+  }
+}
+
+/* Snow: pixel squares falling through the box they are in, as far as --fall (the screen's height, unless set). */
+.winter-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.winter-snow > span {
+  position: absolute;
+  top: -12px;
+  background: #f4f8fb;
+  opacity: 0.85;
+  animation-name: winter-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes winter-fall {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--drift) var(--fall, 105vh);
+  }
+}
+/* The light snow of the decorations: fixed over the page's background, under everything else. */
+.winter-page-snow {
+  position: fixed;
+  z-index: -1;
+}
+/* Pale snow on a light page shows as nothing: there it is the snow's own shade. */
+.winter-page-snow > span {
+  background: #c9d8e3;
+  @variant dark {
+    background: #f4f8fb;
+  }
+}
+
+/*
+ * Over the top of the character box: the pine rope (assets/christmas/drawn/24x12garland_rope_v1, one art pixel a --u,
+ * as the box's frame), the star on its middle, and the baubles evenly spaced under it, swinging a little. It hangs from
+ * just under the band, over the box's top padding.
+ */
+.winter-garland {
+  position: relative;
+  height: calc(26 * var(--u));
+  margin: calc(-4 * var(--u)) calc(-4 * var(--u)) 0;
+  pointer-events: none;
+}
+.winter-rope {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(12 * var(--u));
+  background: url("../../../../assets/christmas/drawn/24x12garland_rope_v1.svg") 0 0 / calc(24 * var(--u)) calc(12 * var(--u)) repeat-x;
+  image-rendering: pixelated;
+}
+.winter-hangs {
+  position: absolute;
+  top: calc(8 * var(--u));
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-evenly;
+}
+.winter-hang {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  animation: winter-swing 3.2s ease-in-out infinite alternate;
+}
+.winter-thread {
+  width: var(--u);
+  background: #c9902a;
+}
+.winter-garland-star {
+  margin-top: calc(-6 * var(--u));
+}
+@keyframes winter-swing {
+  from {
+    rotate: -4deg;
+  }
+  to {
+    rotate: 4deg;
+  }
+}
+
+/* The star and a bauble on a band, before its tabs: 2 screen pixels an art pixel, 1 on a phone (as the band's --u is smaller). */
+.winter-band-baubles {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  margin-left: calc(3 * var(--u));
+  vertical-align: middle;
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .winter-band-baubles {
+    zoom: 0.5;
+  }
+}
+
+/*
+ * Snow lying on the top edge of every box (and of the News paper): assets/christmas/drawn/48x6snow_cap_v1, one art pixel
+ * a --u, repeated along. Its last two rows lie on the frame's top two; the rest rises over it, into the gap above.
+ */
+html[data-winter] .tile-frame::before {
+  content: "";
+  position: absolute;
+  /* From the padding box: the frame is 18 art pixels thick on top, 5 at the left and 4 at the right. */
+  top: calc(-22 * var(--u));
+  left: calc(-4 * var(--u));
+  right: calc(-3 * var(--u));
+  height: calc(6 * var(--u));
+  background: url("../../../../assets/christmas/drawn/48x6snow_cap_v1.svg") 0 0 / calc(48 * var(--u)) calc(6 * var(--u)) repeat-x;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+html[data-winter] .news-paper {
+  position: relative;
+}
+html[data-winter] .news-paper::before {
+  content: "";
+  position: absolute;
+  /* The sheet is 3 art pixels thick all round, its corners notched one. */
+  top: calc(-7 * var(--u));
+  left: calc(-2 * var(--u));
+  right: calc(-2 * var(--u));
+  height: calc(6 * var(--u));
+  background: url("../../../../assets/christmas/drawn/48x6snow_cap_v1.svg") 0 0 / calc(48 * var(--u)) calc(6 * var(--u)) repeat-x;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/*
+ * The character's floor in winter: a pale winter sky (a night one on the dark theme). The snow it stands in, the tree
+ * and the presents are drawn in the character's own picture (CharacterSprite), at its pixel size; the stage's bottom 4
+ * of them (8 --u) is the snow's colour too, for the stage's padding at the sides.
+ */
+.character-stage[data-winter-stage] {
+  --sky: #cfdcec;
+  position: relative;
+  background: linear-gradient(to top, #e6eff5 calc(8 * var(--u)), var(--sky) calc(8 * var(--u)));
+  @variant dark {
+    --sky: #1b2233;
+  }
+}
+.character-stage[data-winter-stage] > svg {
+  position: relative;
+}
+/* Its snow falls only as far as the stage. */
+.winter-stage-snow {
+  --fall: 420px;
+}
+
+/*
+ * Tasks: a ticked task's box in pine green (in a list, Today and Week: their rows are [data-key-row]); a task picked
+ * for today and the row under the pointer an icy blue instead of green and grey. A row a task is being dragged into
+ * (bg-emerald-100, TaskNode's DROP_STYLES) keeps its own green.
+ */
+html[data-winter] [data-key-row] .pixel-check > .nes-checkbox:checked + span::before {
+  color: #3f7a4f;
+  @variant dark {
+    color: #8fc79c;
+  }
+}
+html[data-winter] [data-task-row]:is(.bg-emerald-50, .hover\:bg-stone-50:hover):not(.bg-emerald-100) {
+  background-color: #e8f0fa;
+  @variant dark {
+    background-color: rgb(59 79 117 / 0.35);
+  }
+}
+
+/* News: a star each side of the paper's name and the pine garland under it (one art pixel a --u, as the paper). */
+html[data-winter] .news-masthead {
+  padding-bottom: calc(12 * var(--u));
+  background: url("../../../../assets/christmas/drawn/24x12garland_rope_v1.svg") 0 100% / calc(24 * var(--u)) calc(12 * var(--u)) repeat-x;
+  image-rendering: pixelated;
+}
+html[data-winter] .news-masthead::before,
+html[data-winter] .news-masthead::after {
+  content: "";
+  display: inline-block;
+  width: calc(19 * var(--u));
+  height: calc(18 * var(--u));
+  margin: 0 calc(3 * var(--u));
+  vertical-align: middle;
+  background: url("../../../../assets/christmas/drawn/19x18star_v1.svg") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+@media (max-width: 640px) {
+  html[data-winter] .news-masthead::before,
+  html[data-winter] .news-masthead::after {
+    display: none;
+  }
+}
+
+/*
+ * Stats: each box keeps its own colour; snow lies on top of every bar, the days with nothing done are frosted, and
+ * Christmas Eve and Christmas Day are ringed in the star's gold on the year's calendar.
+ */
+html[data-winter] [data-bar] > span > span {
+  box-shadow: inset 0 2px 0 #f4f8fb;
+}
+html[data-winter] {
+  --chart-track: #dde7f0;
+  --heat-0: #dde7f0;
+  @variant dark {
+    --chart-track: #27303f;
+    --heat-0: #27303f;
+  }
+}
+html[data-winter] :is([data-day$="-12-24"], [data-day$="-12-25"]) {
+  box-shadow: inset 0 0 0 2px #ffbb2e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-snow {
+    display: none;
+  }
+  .winter-hang {
+    animation: none;
+  }
+}
+html[data-calm] .winter-snow {
+  display: none;
+}
+html[data-calm] .winter-hang {
+  animation: none;
+}
+
+/*
+ * Notes: a pine sprig with its berries and a light (assets/christmas/drawn/56x12pine_branches_v1, the Secret Santa
+ * start page's) in the bottom right corner of each note's card on the Notes page, over where its words fade out; 2
+ * screen pixels an art pixel, 1 on a phone. Only the card itself (a[data-note]): its Delete / Keep overlay, a
+ * .note-card too, stays where it is.
+ */
+html[data-winter] a[data-note].note-card {
+  position: relative;
+}
+html[data-winter] a[data-note].note-card::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 112px;
+  height: 24px;
+  background: url("../../../../assets/christmas/drawn/56x12pine_branches_v1.svg") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  html[data-winter] a[data-note].note-card::after {
+    width: 56px;
+    height: 12px;
+  }
+}

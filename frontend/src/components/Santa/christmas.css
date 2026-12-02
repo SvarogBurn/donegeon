@@ -16,13 +16,7 @@
   z-index: 1;
 }
 
-/* One picture, or one frame of a sheet, its pixels kept square-edged. */
-.santa-art {
-  display: inline-block;
-  flex: none;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-}
+/* The pictures, sheets and snow are components/Winter's (winter.css). */
 .santa-mirrored {
   scale: -1 1;
 }
@@ -68,16 +62,6 @@
   .santa-half-tree {
     display: block;
   }
-}
-
-.santa-snow > span {
-  position: absolute;
-  top: -12px;
-  background: #f4f8fb;
-  opacity: 0.85;
-  animation-name: santa-fall;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
 }
 
 /*
@@ -252,27 +236,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .santa-snow {
-    display: none;
-  }
   .santa-hang {
     animation: none;
   }
 }
-html[data-calm] .santa-snow {
-  display: none;
-}
 html[data-calm] .santa-hang {
   animation: none;
-}
-
-@keyframes santa-fall {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: var(--drift) 105vh;
-  }
 }
 @keyframes santa-swing {
   from {

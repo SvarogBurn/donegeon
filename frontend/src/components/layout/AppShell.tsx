@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Navigate, Outlet } from "react-router";
 import type { TextFont } from "../../types";
 import { useNotesKeyCheck } from "../../hooks/notesKey";
-import { useMe } from "../../hooks/useAuth";
+import { useMe, useWinter } from "../../hooks/useAuth";
 import { calmIn } from "../../lib/bigMoment";
 import { BACKGROUNDS, backgroundIn, barsIn, boxesIn, calmLook, themeOf, type BackgroundId, type BarFillId } from "../../lib/backgrounds";
 import { FONT_STACKS, textFont } from "../../lib/fonts";
@@ -17,6 +17,7 @@ import { CardPublisher } from "../People/CardPublisher";
 import { RefusalPopup } from "../RefusalPopup";
 import { RatePopup } from "../TaskTree/RatePopup";
 import { TapTips } from "../TapTips";
+import { PageSnow } from "../Winter/Winter";
 import { LearnHints } from "../Tutorial/Learn";
 import { Tutorial } from "../Tutorial/Tutorial";
 import { NavBar } from "./NavBar";
@@ -94,6 +95,18 @@ function useCalmPage(calm: boolean) {
   }, [calm]);
 }
 
+/** The winter decorations (lib/season.ts: 1 December to 9 January) on the page, as data-winter, which components/Winter/winter.css decorates from. */
+function useWinterPage(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const html = document.documentElement;
+    html.dataset.winter = "";
+    return () => {
+      delete html.dataset.winter;
+    };
+  }, [on]);
+}
+
 /** Wraps every logged-in page; sends anonymous visitors to /login. */
 export function AppShell() {
   const { user, isLoading, error } = useMe();
@@ -108,6 +121,7 @@ export function AppShell() {
   useTextFont("notesFont", calmFont(textFont(user?.notesFont)));
   usePageLook(...(calm ? calmLook(...look) : look));
   useCalmPage(calm);
+  useWinterPage(useWinter());
   useNotesKeyCheck();
 
   if (isLoading && !online) return <p className="p-8 text-center text-sm text-stone-500">You're offline, and nothing was kept on this device yet.</p>;
@@ -118,6 +132,7 @@ export function AppShell() {
 
   return (
     <>
+      <PageSnow />
       {/* The bottom padding is the room the task bar covers (--bar-h, set by NavBar); installed, the top strip's too (--top-h),
           and the "+" standing up out of the bottom bar (24px, PLUS_ABOVE in AppBars; inside it in Distraction free). */}
       <main className={`px-4 ${usesAppLayout ? `pt-[calc(var(--top-h,4rem)+1rem)] ${calm ? "pb-[calc(var(--bar-h,5rem)+1.5rem)]" : "pb-[calc(var(--bar-h,5rem)+24px+1.5rem)]"}` : "pt-6 pb-[calc(var(--bar-h,5rem)+1.5rem)]"}`}>

@@ -26,9 +26,10 @@ const ONE_GIFT: Record<SantaGift, { doing: string; ask: string }> = {
 
 /**
  * What a member's page says for the group's kinds of gift: "You're … <name>", the wishlist's question and its
- * placeholder. More than one kind: any of them, so the words fit all.
+ * placeholder. More than one kind: any of them, so the words fit all. A group from before the kinds of gift (a page kept
+ * on the device from then, or a backend not yet restarted) has none: drawing, as the database's default.
  */
-export function giftWords(gifts: SantaGift[]) {
+export function giftWords(gifts: SantaGift[] = []) {
   const kinds = gifts.length ? gifts : (["draw"] as const);
   // One kind: its two wishes; more: the first of each.
   const wishes = (kinds.length === 1 ? GIFT_KINDS[kinds[0]].examples : kinds.map((gift) => GIFT_KINDS[gift].examples[0])).join(", ");

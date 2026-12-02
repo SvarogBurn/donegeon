@@ -80,6 +80,8 @@ const profile = z
     boxes: z.string().max(20).optional(),
     /** Distraction free: no shows at the tick, a plain look and none of the character's news in sight, over the settings above (frontend/src/lib/bigMoment.ts). */
     calm: z.boolean().optional(),
+    /** The winter decorations (1 December to 9 January, frontend/src/lib/season.ts) switched off. */
+    winterOff: z.boolean().optional(),
   })
   .nullable();
 

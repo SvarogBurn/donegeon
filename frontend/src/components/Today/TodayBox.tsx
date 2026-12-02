@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useWinter } from "../../hooks/useAuth";
 import { readStored, writeStored } from "../../lib/storage";
 import type { TaskTreeNode } from "../../types";
 import { useDrag } from "../TaskTree/TreeContext";
 import { TileFrame } from "../Tiles/TileFrame";
+import { BandBaubles } from "../Winter/Winter";
 import { TodayTab } from "./TodayTab";
 import { WeekTab } from "./WeekTab";
 
@@ -47,6 +49,8 @@ function Tabs({ tab, onPick }: { tab: Tab; onPick: (tab: Tab) => void }) {
 export function TodayBox({ tasks }: { tasks: TaskTreeNode[] }) {
   const [tab, setTab] = useState<Tab>(savedTab);
   const isDropTarget = useDrag((state) => state.dropTarget?.kind === tab);
+  // 1 December to 9 January (lib/season.ts): the star and a bauble on the band, after the tabs.
+  const winter = useWinter();
 
   function pick(next: Tab) {
     setTab(next);
@@ -56,7 +60,12 @@ export function TodayBox({ tasks }: { tasks: TaskTreeNode[] }) {
   const dropProps = tab === "today" ? { "data-drop-today": "" } : { "data-drop-week": "" };
   return (
     <TileFrame
-      title={<Tabs tab={tab} onPick={pick} />}
+      title={
+        <>
+          <Tabs tab={tab} onPick={pick} />
+          {winter && <BandBaubles />}
+        </>
+      }
       {...dropProps}
       data-tab={tab}
       className={isDropTarget ? "ring-2 ring-emerald-600" : ""}

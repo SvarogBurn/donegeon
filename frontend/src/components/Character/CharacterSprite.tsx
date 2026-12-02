@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { compose, FLOOR, HEIGHT, WIDTH, type PartsData } from "../../lib/character/compose";
 import type { Look } from "../../lib/character/bodies";
+import snowGround from "../../../../assets/christmas/drawn/32x6snow_ground_v1.svg";
+import pineTree from "../../../../assets/christmas/drawn/9x22pine_tree_v1.svg";
+import presents from "../../../../assets/christmas/drawn/10x8presents_v1.svg";
 
 // The parts' pixels are only loaded where a character is shown.
 let loaded: PartsData | null = null;
@@ -20,6 +23,17 @@ function usePartsData() {
   return data;
 }
 
+/**
+ * The winter decorations' scenery (lib/season.ts), behind the character, in its own pixels: snow
+ * along the bottom that the feet stand in, a small tree at the left and presents at the right, each on the snow
+ * (assets/christmas/drawn): [art, x, y, width, height] on the 32x52 canvas.
+ */
+const WINTER_SCENE: [string, number, number, number, number][] = [
+  [snowGround, 0, HEIGHT - 6, WIDTH, 6],
+  [pineTree, 0, FLOOR - 22, 9, 22],
+  [presents, WIDTH - 10, FLOOR - 8, 10, 8],
+];
+
 // The oval shadow under the feet, round the floor row, in art pixels: [x, y, width].
 const SHADOW: [number, number, number][] = [
   [11, FLOOR - 1, 11],
@@ -35,8 +49,9 @@ const SHADOW: [number, number, number][] = [
  * fills the whole width of the box it is in, padding included, a whole number of screen pixels per pixel still, from
  * the box's top down; the box keeps its size and cuts off what is beyond it (a little at the sides, some rows at the
  * bottom, where the drawing is cut off anyway).
+ * With `winter`, it stands in the snow by a small tree and presents (WINTER_SCENE).
  */
-export function CharacterSprite({ look, scale, label, fit, silhouette, cover }: { look: Look; scale: number; label: string; fit?: boolean; silhouette?: boolean; cover?: boolean }) {
+export function CharacterSprite({ look, scale, label, fit, silhouette, cover, winter }: { look: Look; scale: number; label: string; fit?: boolean; silhouette?: boolean; cover?: boolean; winter?: boolean }) {
   const data = usePartsData();
   const pixels = data ? compose(look, data) : [];
   const ref = useRef<SVGSVGElement>(null);
@@ -77,6 +92,8 @@ export function CharacterSprite({ look, scale, label, fit, silhouette, cover }: 
     : { width: `calc(var(--u) * ${WIDTH * scale})`, height: `calc(var(--u) * ${HEIGHT * scale})` };
   return (
     <svg ref={ref} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} shapeRendering="crispEdges" className={`mx-auto block flex-none ${silhouette ? "text-stone-400 dark:text-stone-600" : ""}`} style={{ ...size, ...(zoom && { transform: zoom, transformOrigin: "top center" }) }} role="img" aria-label={label} data-character-sprite data-silhouette={silhouette || undefined}>
+      {winter &&
+        WINTER_SCENE.map(([href, x, y, width, height]) => <image key={href} href={href} x={x} y={y} width={width} height={height} preserveAspectRatio="none" style={{ imageRendering: "pixelated" }} data-winter-scene />)}
       {SHADOW.map(([x, y, w]) => (
         <rect key={`s${y}`} x={x} y={y} width={w} height={1} className="fill-black/15 dark:fill-black/40" />
       ))}

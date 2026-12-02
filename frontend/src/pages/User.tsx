@@ -33,6 +33,8 @@ import { typedPoints } from "../lib/points";
 import { USER_BOX_COLORS } from "../lib/frameTones";
 import { GAME_BOXES, USER_BOXES, userView } from "../lib/folders";
 import { normalizeLayout, withCollapsed, withHidden } from "../lib/tileLayout";
+import { localDate } from "../lib/clock";
+import { isWinter } from "../lib/season";
 import type { DeadlineToday, TextFont, TickedTasks } from "../types";
 import { SantaProfileBox } from "./SantaMe";
 
@@ -512,6 +514,16 @@ export function SettingsBox() {
         Distraction free
       </label>
       <p className="text-xs text-stone-500">A plain, modern look: no pixel art, simple boxes and icons, no shows when you tick, and no character, friends or news. Your own settings are kept for when you switch it off.</p>
+      {/* 1 December to 9 January only: the winter decorations, on or off (off under Distraction free whatever this says). */}
+      {isWinter(localDate()) && (
+        <>
+          <label className={`flex items-center gap-2 text-xs ${profile.calm ? "opacity-50" : ""}`}>
+            <PixelCheckbox small checked={!profile.winterOff} disabled={!!profile.calm} onChange={(e) => saveProfile({ ...profile, winterOff: !e.target.checked || undefined })} data-winter-mode />
+            Winter decorations
+          </label>
+          <p className="text-xs text-stone-500">Snow, a garland, a tree by your character and festive confetti until 9 January. They come back every December.</p>
+        </>
+      )}
       <label className="flex items-center gap-2 text-xs">
         <PixelCheckbox small checked={user.notesTab} onChange={(e) => update.mutate({ notesTab: e.target.checked })} data-notes-tab />
         Notes tab

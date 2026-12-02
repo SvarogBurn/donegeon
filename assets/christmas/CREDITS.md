@@ -2,7 +2,8 @@
 
 The Secret Santa pages' decoration (`frontend/src/components/Santa/Christmas.tsx`, `christmas.css`): the start page at
 `/secretsanta`, the organizer's page, the join page and each person's page. One style: the animated tree pack's two big
-trees, and art drawn to match them.
+trees, and art drawn to match them. The app's winter decorations, 1 December to 9 January (`frontend/src/lib/season.ts`,
+`components/Winter/`), use the same art and a few pieces drawn for them (below).
 
 ## trees-animated/ — "Pixel Art Christmas Trees Pack - Animated"
 
@@ -35,3 +36,10 @@ export, which the app uses. Edit the `.aseprite` and export the SVG again; save 
   red berries and a gold light, no outline.
 - `40x40button_round_v1`, `40x40button_round_pressed_v1`: the start page's old round Start button, and pressed. Not
   used since 2026-12-01 (the user wanted no border round it).
+- Drawn for the winter decorations (2026-12-02), in the garland's greens, the baubles' red and the star's golds, the
+  snow in the Secret Santa pages' snow colours (`#FFFFFF`, `#E6EFF5`, `#C9D8E3`), no outline:
+  - `48x6snow_cap_v1`: snow lying along the top edge of a box or of the News paper, repeating across (one art pixel a
+    --u, its last two rows on the frame's top two, a few drips).
+  - `32x6snow_ground_v1`: the snow the character stands in, across the bottom of its 32x52 canvas.
+  - `9x22pine_tree_v1`: a small decorated tree with the star on top, beside the character (its pixel size).
+  - `10x8presents_v1`: a red present with a gold ribbon and a green one with a cream ribbon, at the character's other side.

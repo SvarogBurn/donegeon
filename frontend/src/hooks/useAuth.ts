@@ -6,6 +6,8 @@ import type { DeadlineToday, TickedTasks, User } from "../types";
 import { restDays, restRanges } from "../../../shared/health";
 import { calmIn, soundOffIn } from "../lib/bigMoment";
 import { BAR_FILLS, BOX_FILLS, barsIn, boxesIn, themeOf } from "../lib/backgrounds";
+import { winterShown } from "../lib/season";
+import { localDate } from "../lib/clock";
 import { useRunningChapter } from "../lib/tutorialRun";
 import { readStored, writeStored } from "../lib/storage";
 import { normalizeDeadlineTable, type DeadlineTable } from "../lib/deadlineTable";
@@ -148,6 +150,11 @@ export function useSoundOff(): boolean {
 /** Whether Distraction free is on (Settings › Theme and design): no shows, a plain look, none of the character's news in sight. */
 export function useCalm(): boolean {
   return calmIn(useMe().user?.profile);
+}
+
+/** Whether the winter decorations show today (lib/season.ts): 1 December to 9 January, unless switched off or in Distraction free. */
+export function useWinter(): boolean {
+  return winterShown(localDate(), useMe().user?.profile);
 }
 
 /** Whether the streak freeze is off (Settings › Gamification, under Health; off with it too): a day missed breaks the streak. */

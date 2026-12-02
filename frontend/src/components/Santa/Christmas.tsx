@@ -1,11 +1,7 @@
 import "@fontsource/jacquard-24/latin-400.css";
 import "./christmas.css";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import treeGreen from "../../../../assets/christmas/trees-animated/tree_large_green_74x123.png";
-import treeTeal from "../../../../assets/christmas/trees-animated/tree_large_teal_74x123.png";
-import baubleRed from "../../../../assets/christmas/drawn/12x15bauble_red_v1.svg";
-import baubleGold from "../../../../assets/christmas/drawn/12x15bauble_gold_v1.svg";
-import star from "../../../../assets/christmas/drawn/19x18star_v1.svg";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Pic, Snowfall, Sprite, TREE_GREEN, TREE_TEAL, baubleGold, baubleRed, star } from "../Winter/Winter";
 import reindeer from "../../../../assets/christmas/drawn/40x38reindeer_v1.svg";
 import reindeerWalking from "../../../../assets/christmas/drawn/40x38reindeer_walking_v1.svg";
 import tagGreen from "../../../../assets/christmas/drawn/64x104gift_tag_green_v7.svg";
@@ -18,59 +14,9 @@ import eyeletBlack from "../../../../assets/christmas/drawn/22x13gift_tag_eyelet
 /*
  * The Secret Santa pages' Christmas, in one style: the animated tree pack's two big trees (assets/christmas/trees-animated,
  * CC0) and art drawn to match them in Aseprite (assets/christmas/drawn: the garland, baubles, star, reindeer, the round
- * button). Still under reduced motion. Credited in assets/christmas/CREDITS.md.
+ * button). Still under reduced motion. Credited in assets/christmas/CREDITS.md. The pictures, sheets and snow are the
+ * winter decorations' too (components/Winter).
  */
-
-/** A spritesheet: frames `cols` to a row, left to right then down, `frames` of them. */
-interface Sheet {
-  src: string;
-  cols: number;
-  rows: number;
-  frames: number;
-}
-const TREE_GREEN: Sheet = { src: treeGreen, cols: 41, rows: 4, frames: 161 };
-const TREE_TEAL: Sheet = { src: treeTeal, cols: 41, rows: 4, frames: 161 };
-
-const stillNow = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** The frame to show, counting the sheet's frames round at `fps`, from `offset`; the first only, under reduced motion. */
-function useFrame(count: number, fps: number, offset: number) {
-  const [frame, setFrame] = useState(stillNow() ? 0 : offset % count);
-  useEffect(() => {
-    if (count < 2 || stillNow()) return;
-    const timer = setInterval(() => setFrame((now) => (now + 1) % count), 1000 / fps);
-    return () => clearInterval(timer);
-  }, [count, fps]);
-  return frame;
-}
-
-/** A spritesheet played round, filling its box (sized by `className`): the frame placed by percentages, so any size. */
-function Sprite({ sheet, fps = 10, offset = 0, className }: { sheet: Sheet; fps?: number; offset?: number; className: string }) {
-  const frame = useFrame(sheet.frames, fps, offset);
-  const col = frame % sheet.cols;
-  const row = Math.floor(frame / sheet.cols);
-  return <span aria-hidden className={`santa-art ${className}`} style={{ backgroundImage: `url("${sheet.src}")`, backgroundSize: `${sheet.cols * 100}% ${sheet.rows * 100}%`, backgroundPosition: `${(col / (sheet.cols - 1)) * 100}% ${(row / (sheet.rows - 1)) * 100}%` }} />;
-}
-
-/** One drawn picture (an SVG of art pixels) at `scale` screen pixels to one. */
-function Pic({ src, w, h, scale = 2, className = "", style }: { src: string; w: number; h: number; scale?: number; className?: string; style?: CSSProperties }) {
-  return <span aria-hidden className={`santa-art ${className}`} style={{ width: w * scale, height: h * scale, backgroundImage: `url("${src}")`, backgroundSize: "100% 100%", ...style }} />;
-}
-
-/** Snow falling over the whole page, as pixel squares; none under reduced motion. Placed the same on every visit. */
-const FLAKES = Array.from({ length: 48 }, (_, i) => {
-  const r = (n: number) => ((Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1;
-  return { left: `${(r(1) * 100).toFixed(1)}%`, size: r(2) < 0.7 ? 4 : 6, duration: 9 + r(3) * 10, delay: -r(4) * 19, drift: (r(5) - 0.5) * 60 };
-});
-function Snowfall() {
-  return (
-    <div className="santa-snow" aria-hidden>
-      {FLAKES.map((flake, i) => (
-        <span key={i} style={{ left: flake.left, width: flake.size, height: flake.size, animationDuration: `${flake.duration}s`, animationDelay: `${flake.delay}s`, "--drift": `${flake.drift}px` } as CSSProperties} />
-      ))}
-    </div>
-  );
-}
 
 /**
  * Behind every Secret Santa page: a pine-green night with snow falling, and on a computer screen a tree each side, as

@@ -24,6 +24,19 @@ const COLORS = [
   ["#c8423b", "#8f2b26"],
 ];
 
+// The winter decorations' (lib/season.ts): bauble red, pine green and candle gold as the Secret Santa
+// art has them, each with a darker back; and some of the pieces are snowflakes instead, in the snow's pale blues.
+export const WINTER_COLORS = [
+  ["#c6200d", "#6a140d"],
+  ["#e0300f", "#c6200d"],
+  ["#787e2f", "#474a19"],
+  ["#989d3d", "#474a19"],
+  ["#ffbb2e", "#c9902a"],
+  ["#ffe27a", "#c9902a"],
+];
+export const SNOW_COLORS = ["#cbdbfc", "#93afe9"];
+const SNOW_SHARE = 0.4;
+
 export interface Piece {
   x: number;
   y: number;
@@ -43,16 +56,24 @@ export interface Piece {
   tumbleSpeed: number;
   /** Where in its sway and tumble it starts. */
   phase: number;
+  /** A snowflake: a square that doesn't tumble, falling slower and swaying more. */
+  snow?: boolean;
 }
 
 // How hard air holds a piece back: past its throw in a fraction of a second, and at its falling speed soon after.
 const DRAG_X = 2.5;
 const DRAG_Y = 5;
 
-// What every piece has whatever throws it: its colours, its shape, and how it sways and tumbles.
-function looks(random: () => number) {
+// What every piece has whatever throws it: its colours, its shape, and how it sways and tumbles. In winter some are
+// snowflakes, and the rest are in the Christmas colours.
+function looks(random: () => number, winter: boolean) {
   const between = (low: number, high: number) => low + random() * (high - low);
-  const [front, back] = COLORS[Math.floor(random() * COLORS.length)];
+  if (winter && random() < SNOW_SHARE) {
+    const color = SNOW_COLORS[Math.floor(random() * SNOW_COLORS.length)];
+    return { width: PIXEL * 2, height: PIXEL * 2, front: color, back: color, sway: between(24, 48), swaySpeed: between(1, 2.5), tumbleSpeed: 0, phase: between(0, Math.PI * 2), snow: true };
+  }
+  const colors = winter ? WINTER_COLORS : COLORS;
+  const [front, back] = colors[Math.floor(random() * colors.length)];
   const isStrip = random() < 0.35;
   return {
     width: PIXEL * (isStrip ? 2 : 3),
@@ -66,39 +87,44 @@ function looks(random: () => number) {
   };
 }
 
-/** A shower for a screen this size: half from each top corner, some thrown far across and some only a little. */
-export function makePieces(screenWidth: number, screenHeight: number, random = Math.random): Piece[] {
+/** Snowflakes fall slower than paper. */
+const SNOW_FALL = 0.6;
+
+/** A shower for a screen this size: half from each top corner, some thrown far across and some only a little. `winter`: the winter look. */
+export function makePieces(screenWidth: number, screenHeight: number, random = Math.random, winter = false): Piece[] {
   const between = (low: number, high: number) => low + random() * (high - low);
   return Array.from({ length: PIECES }, (_, i) => {
     const fromLeft = i % 2 === 0;
+    const look = looks(random, winter);
     return {
-      ...looks(random),
+      ...look,
       x: fromLeft ? between(-20, 0) : screenWidth + between(0, 20),
       y: between(-40, 0),
       wait: between(0, RELEASE_SECONDS),
       // How far it gets across is its speed over the drag.
       speedX: (fromLeft ? 1 : -1) * between(0.05, 0.8) * screenWidth * DRAG_X,
       speedY: between(0, 500),
-      // Over the height of the screen in 1.8 to 3.2 seconds.
-      falling: screenHeight / between(1.8, 3.2),
+      // Over the height of the screen in 1.8 to 3.2 seconds (a snowflake slower).
+      falling: (screenHeight / between(1.8, 3.2)) * (look.snow ? SNOW_FALL : 1),
     };
   });
 }
 
 /** A pop for a screen this size: a handful thrown out every way at once from one spot high in the middle, then falling. */
-export function makePop(screenWidth: number, screenHeight: number, random = Math.random): Piece[] {
+export function makePop(screenWidth: number, screenHeight: number, random = Math.random, winter = false): Piece[] {
   const between = (low: number, high: number) => low + random() * (high - low);
   return Array.from({ length: POP_PIECES }, () => {
     const angle = between(0, Math.PI * 2);
     const reach = between(0.1, 0.32) * Math.min(screenWidth, screenHeight);
+    const look = looks(random, winter);
     return {
-      ...looks(random),
+      ...look,
       x: screenWidth / 2,
       y: screenHeight * 0.3,
       wait: between(0, 0.08),
       speedX: Math.cos(angle) * reach * DRAG_X,
       speedY: Math.sin(angle) * reach * DRAG_Y,
-      falling: screenHeight / between(2.5, 4),
+      falling: (screenHeight / between(2.5, 4)) * (look.snow ? SNOW_FALL : 1),
     };
   });
 }
@@ -119,8 +145,8 @@ export function pieceAt(piece: Piece, time: number) {
     x: snap(piece.x + Math.sin(piece.phase + time * piece.swaySpeed) * piece.sway),
     y: snap(piece.y),
     width: piece.width,
-    height: Math.max(PIXEL, snap(piece.height * Math.abs(tumble))),
-    color: tumble >= 0 ? piece.front : piece.back,
+    height: piece.snow ? piece.height : Math.max(PIXEL, snap(piece.height * Math.abs(tumble))),
+    color: piece.snow || tumble >= 0 ? piece.front : piece.back,
   };
 }
 
