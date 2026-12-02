@@ -207,6 +207,8 @@ export function patchFor(node: TaskTreeNode, changes: TaskChanges, day: string):
     if (repeatEvery !== null) {
       patch.isPersistent = true;
       patch.nextDue = changes.nextDue ?? node.nextDue ?? day;
+    } else {
+      patch.nextDue = null;
     }
   }
   // Made persistent while ticked (a reward bought once, to be bought again): open again, the tick kept as its first press.

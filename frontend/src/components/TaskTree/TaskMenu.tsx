@@ -309,6 +309,12 @@ export function Repeat({ node }: { node: TaskTreeNode }) {
     save({ repeatEvery, repeatUnit, ...(pressed && { nextDue: addInterval(today, repeatEvery, repeatUnit) }) });
   }
 
+  /** Off the schedule: still persistent, done whenever. */
+  function stop() {
+    setEvery("");
+    save({ repeatEvery: null });
+  }
+
   function saveEvery() {
     const next = every.trim() === "" ? null : Math.max(1, Number(every));
     if (next === node.repeatEvery) return;
@@ -354,6 +360,17 @@ export function Repeat({ node }: { node: TaskTreeNode }) {
           <div className="flex items-center gap-2 px-1">
             <span className="shrink-0">Next</span>
             <DateField value={node.nextDue} label="Next due date" onChange={(nextDue) => nextDue && save({ nextDue })} />
+          </div>
+          <div className="px-1">
+            <button
+              type="button"
+              className="nes-btn btn-small"
+              onClick={stop}
+              title="Stays persistent, done whenever; the schedule's days, rounds and due reminders stop"
+              data-repeat-off
+            >
+              No schedule
+            </button>
           </div>
           <RoundNote node={node} />
           <RemindAt node={node} />

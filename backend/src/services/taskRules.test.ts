@@ -55,6 +55,11 @@ describe("taskPatchData", () => {
     expect(data).toMatchObject({ isPersistent: false, repeatEvery: null, nextDue: null });
   });
 
+  it("takes only the schedule off when it is cleared: the task stays persistent", () => {
+    const data = taskPatchData(task({ isPersistent: true, repeatEvery: 1, nextDue: "2026-10-25" }), { repeatEvery: null }, TODAY);
+    expect(data).toMatchObject({ isPersistent: true, repeatEvery: null, nextDue: null, roundMoves: Prisma.DbNull });
+  });
+
   it("keeps moved rounds while the schedule stays as it was", () => {
     const data = taskPatchData(task({ isPersistent: true, repeatEvery: 1, nextDue: "2026-10-25" }), { title: "Renamed" }, TODAY);
     expect(data.roundMoves).toBeUndefined();

@@ -89,6 +89,13 @@ describe("patchFor", () => {
     expect(patchFor(task, { repeatEvery: 3 }, "2026-10-18")).toMatchObject({ isPersistent: true, repeatEvery: 3, nextDue: "2026-10-18" });
   });
 
+  it("takes only the schedule off a daily task, leaving it persistent", () => {
+    const daily = node("A", { isPersistent: true, repeatEvery: 1, repeatUnit: "day", nextDue: "2026-10-19" });
+    const patch = patchFor(daily, { repeatEvery: null }, "2026-10-18");
+    expect(patch).toMatchObject({ repeatEvery: null, nextDue: null });
+    expect(patch.isPersistent).toBeUndefined();
+  });
+
   it("takes a task put off to next week out of it when it is put in Today", () => {
     expect(patchFor(node("A", { weekDay: "2026-10-19" }), { today: true }, "2026-10-18")).toMatchObject({ todaySince: "2026-10-18", weekDay: null });
     expect(patchFor(node("A", { weekDay: "2026-10-16" }), { today: true }, "2026-10-18").weekDay).toBeUndefined();
