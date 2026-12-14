@@ -37,14 +37,17 @@ export function SantaFrame({ children, wide = false }: { children: ReactNode; wi
 const WISHLIST_MAX = 2000;
 const BOX_HEIGHT_KEY = "donegeon.santaWishlistHeight";
 
-/** What they'd like, saved by itself as it is written (no button). `placeholder`: wishes for the group's kinds of gift. */
-function Wishlist({ token, saved, placeholder }: { token: string; saved: string; placeholder: string }) {
+/**
+ * What they'd like, saved by itself as it is written (no button). `placeholder`: wishes for the group's kinds of gift.
+ * `className`: the field's look; NES's white field by default (on the link page's white paper).
+ */
+function Wishlist({ token, saved, placeholder, className = "nes-textarea input min-h-32 w-full text-sm" }: { token: string; saved: string; placeholder: string; className?: string }) {
   const saves = useSantaSaves();
   const field = useAutoSave(saved, (wishlist) => saves.wishlist({ token, wishlist }), { delay: 800 });
   return (
     <div className="space-y-1" data-santa-wishlist>
       <textarea
-        className="nes-textarea input min-h-32 w-full text-sm"
+        className={className}
         value={field.draft}
         maxLength={WISHLIST_MAX}
         placeholder={placeholder}
@@ -281,6 +284,10 @@ export function SantaMePage() {
   );
 }
 
+/** The wishlist field in the profile's box: see-through on the box's own fill, as the fields for adding a task (TaskForm, TitleEditor). */
+const BOX_FIELD =
+  "block min-h-32 w-full resize-y rounded border border-dashed border-stone-300 bg-transparent px-1.5 py-2 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-emerald-700 dark:border-stone-700 dark:focus:bg-stone-950 dark:focus:ring-emerald-400";
+
 /** One Secret Santa the user is in, in the profile's box: whom they drew, and their own wishlist to write. */
 function ProfileSanta({ joined, many }: { joined: SantaJoined; many: boolean }) {
   const { data, error } = useSantaPage(joined.token);
@@ -297,7 +304,7 @@ function ProfileSanta({ joined, many }: { joined: SantaJoined; many: boolean }) 
           {data.group.wishlists && (
             <div className="space-y-1">
               <p className="text-xs">Your wishlist (whoever drew you sees it)</p>
-              <Wishlist token={joined.token} saved={data.me.wishlist} placeholder={giftWords(data.group.gifts).placeholder} />
+              <Wishlist token={joined.token} saved={data.me.wishlist} placeholder={giftWords(data.group.gifts).placeholder} className={BOX_FIELD} />
               <NeedIdeas token={joined.token} data={data} />
             </div>
           )}

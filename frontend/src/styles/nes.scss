@@ -11,6 +11,38 @@
   @import "nes.css/scss/elements/_index.scss";
   @import "nes.css/scss/form/_index.scss";
 
+  // Clicked or ticked, a checkbox keeps the focus, and NES draws it grey until a click elsewhere: drawn as unfocused
+  // instead (NES's own two pictures, form/checkboxes.scss). A keyboard's focus (Tab) still gets NES's grey.
+  // prettier-ignore
+  $plain-checkbox: (
+    (1,1,1,1,1,1,1,1,0,0),
+    (1,0,0,0,0,0,0,1,0,0),
+    (1,0,0,0,0,0,0,1,0,0),
+    (1,0,0,0,0,0,0,1,0,0),
+    (1,0,0,0,0,0,0,1,0,0),
+    (1,0,0,0,0,0,0,1,0,0),
+    (1,0,0,0,0,0,0,1,0,0),
+    (1,1,1,1,1,1,1,1,0,0),
+  );
+  // prettier-ignore
+  $plain-checkbox-checked: (
+    (1,1,1,1,1,1,1,0,1,1),
+    (1,0,0,0,0,0,0,1,1,1),
+    (1,0,0,0,0,0,1,1,0,0),
+    (1,1,0,0,0,1,1,0,0,0),
+    (1,1,1,0,1,1,0,1,0,0),
+    (1,0,1,1,1,0,0,1,0,0),
+    (1,0,0,1,0,0,0,1,0,0),
+    (1,1,1,1,1,1,1,1,0,0)
+  );
+  $plain-checkbox-colors: ($base-color, map-get($default-colors, "shadow"));
+  .nes-checkbox:focus:not(:focus-visible) + span::before {
+    @include pixelize(2px, $plain-checkbox, $plain-checkbox-colors);
+  }
+  .nes-checkbox:checked:focus:not(:focus-visible) + span::before {
+    @include pixelize(2px, $plain-checkbox-checked, $plain-checkbox-colors);
+  }
+
   // The keyboard's cursor (KeyCursor) gets every NES hover look too: each ":hover" here also matches [data-key-hover].
   [data-key-hover] {
     @extend :hover;
