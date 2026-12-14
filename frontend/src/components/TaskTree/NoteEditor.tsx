@@ -1,6 +1,19 @@
 import { lazy, Suspense, useState, type ComponentType, type Ref } from "react";
 import type { Align } from "../../lib/noteText";
+import type { TextFont } from "../../types";
 import { NoteText } from "./NoteText";
+
+/** The words selected in a note (in its text, or in a table's cells): their font and size, and their markup. */
+export interface WordMarks {
+  /** Null when no words are selected; else the font and size they are in by their markup (null: the note's own). */
+  words: () => { font: TextFont | null; size: number | null } | null;
+  /** The words selected put in `font` (null: out of a font of their own). */
+  setFont: (font: TextFont | null) => void;
+  /** The words selected put in `size`, one of FONT_SIZES (null: back to the note's size). */
+  setSize: (size: number | null) => void;
+  /** Markup ("**", "==" and the like) put around the words selected, or taken off them, as Ctrl+B does. */
+  mark: (marker: string) => void;
+}
 
 export interface NoteEditorProps {
   value: string;
@@ -20,6 +33,8 @@ export interface NoteEditorProps {
   onSelect?: (start: number, end: number) => void;
   /** Given a way to put the lines the selection is on to the left (null), the centre or the right; it says where the caret went. */
   aligner?: Ref<(to: Align | null) => number>;
+  /** Given a way to give the words selected a font, a size or markup (see WordMarks). */
+  wordMarks?: Ref<WordMarks>;
   /** Given a way to put a new table in after the caret's line, its first cell written in. */
   tableMaker?: Ref<() => void>;
   /** Given a way to put a break line in after the caret's line. */

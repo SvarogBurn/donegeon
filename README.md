@@ -91,8 +91,10 @@ Any task's title can hold markup. The markers show while the title is being type
 | `__underline__` | underlined | `Ctrl+U` |
 | `==highlight==` | highlighted | |
 | `~~crossed out~~` | crossed out | |
+| `[words]{times}` | in a font of their own: `pixel`, `plain`, `times`, `dyslexic` or `large` | a note's **Aa** button |
+| `[words]{18}` | in a size of their own: 8, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36 or 48 (12 is the font's own size) | a note's size button, beside **Aa** |
 
-The keys put the marker around the selected words, or take it off. Styles can sit inside one another (`**a *b* c**`). A marker counts only when it hugs the words and is closed on the same line, so `5 * 3 * 2` and `snake_case` are left alone; a backslash in front of one keeps it as text.
+The keys put the marker around the selected words, or take it off. In a note on the Notes page, the toolbar's **B**, *I*, U, highlight and crossed-out buttons do the same. With nothing selected, **Aa** and the size button set the whole note's font and size. Styles can sit inside one another (`**a *b* c**`). A marker counts only when it hugs the words and is closed on the same line, so `5 * 3 * 2` and `snake_case` are left alone; a backslash in front of one keeps it as text.
 
 ## Arranging the dashboard
 
@@ -140,8 +142,13 @@ Under **Theme** in the Settings box, **Font in boxes** picks the font of the tex
 subtasks and their notes, goals and tags, Today, Done, the stats, these settings, a note shown in a folder, and the
 small menus and dialogs. Titles keep the pixel font: the band of each box, the task bar, the search field. **Font in
 notes** does the same for the Notes page's notes, their titles too. Each is one of Pixel (the default), Simple (an
-ordinary font, a little larger, as it is much narrower), OpenDyslexic, or Large print (Atkinson Hyperlegible, half as
-big again as Simple). An open dropdown's choices are in the dropdown's own font. They are saved per account.
+ordinary font, a little larger, as it is much narrower), Times New Roman (where the device has it; elsewhere Tinos, which
+looks the same), OpenDyslexic, or Large print (Atkinson Hyperlegible, half as big again as Simple). An open dropdown's
+choices are in the dropdown's own font. They are saved per account.
+
+On a note's own screen, the **Aa** button picks a font for the note alone (over the one in the settings), or, with
+words selected, for those words (written `[words]{times}`). The page button beside it shows notes as a white page in
+the middle of a grey desk, as a word processor does; it is remembered on the device.
 
 ## The tutorial
 

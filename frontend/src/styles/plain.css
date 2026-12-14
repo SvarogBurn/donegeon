@@ -484,6 +484,39 @@ html[data-calm] {
   }
 
   /* Small boxes without a band (menus, dialogs, notices), a note's paper: cards, the same as the boxes. */
+  /* The server's notices: a plain card, not the drawn scroll, its OK an ordinary button with its word. */
+  html[data-calm] .scroll-notice {
+    color: inherit;
+    padding: 8px 12px;
+    background: var(--plain-card);
+    /* The shorthand takes the drawn border-image off too. */
+    border: 1px solid var(--plain-edge-strong);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+  }
+  html[data-calm] .scroll-icon {
+    display: none;
+  }
+  html[data-calm] .scroll-ok {
+    width: auto;
+    height: auto;
+    padding: 2px 8px;
+    background: none;
+    border: 1px solid var(--plain-edge-strong);
+    border-radius: 6px;
+  }
+  html[data-calm] .scroll-ok:hover {
+    background: var(--plain-hover);
+  }
+  html[data-calm] .scroll-ok-text {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
   html[data-calm] .card {
     border-width: 1px;
     border-color: var(--plain-edge);
@@ -507,6 +540,11 @@ html[data-calm] {
     border: 1px solid var(--plain-edge);
     border-radius: 8px;
     box-shadow: none;
+  }
+  /* A note as a page: a sheet still, its edge the cards' own. */
+  html[data-calm] .note-page {
+    border-color: var(--plain-edge);
+    border-radius: 2px;
   }
 }
 

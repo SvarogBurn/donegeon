@@ -1,3 +1,6 @@
+import type { TextFont } from "../../../shared/enums";
+import { setFont, setSize } from "./markup";
+
 /**
  * A task's note, line by line: headings (a line starting "# ", "## " or "### "), list items (a line starting "* ",
  * "- " or "1. ", indented by two spaces a level), blank lines, and the lines of text between them. Each line's own
@@ -329,6 +332,13 @@ export const clearCells = (table: NoteTable, { top, left, bottom, right }: Table
   rows: table.rows.map((cells, r) => (r < top || r > bottom ? cells : cells.map((cell, c) => (c < left || c > right ? cell : "")))),
 });
 
+/** The block of cells `block` as a table of its own (copied): its header only if the block starts at the header. */
+export const sliceTable = (table: NoteTable, { top, left, bottom, right }: TableCells): NoteTable => ({
+  header: table.header && top === 0 && bottom > 0,
+  aligns: table.aligns.slice(left, right + 1),
+  rows: table.rows.slice(top, bottom + 1).map((cells) => cells.slice(left, right + 1)),
+});
+
 /** Where line `index` of `lines` starts in their text. */
 const startOf = (lines: string[], index: number) => lines.slice(0, index).reduce((at, line) => at + line.length + 1, 0);
 /** The number of the line `at` is on. */
@@ -412,4 +422,45 @@ export function placeLine(text: string, from: number, before: number): { text: s
   const to = before > at ? before - 1 : before;
   lines.splice(to, 0, moved);
   return { text: lines.join("\n"), from: startOf(lines, to) };
+}
+
+/**
+ * The words selected from `start` to `end` put in `font` (null: out of any font of their own; see setFont in lib/markup),
+ * line by line (see markLines).
+ */
+export const fontLines = (text: string, start: number, end: number, font: TextFont | null) => markLines(text, start, end, (line, from, to) => setFont(line, from, to, font));
+
+/** The words selected from `start` to `end` put in `size` (null: back to the note's own; see setSize in lib/markup), line by line (see markLines). */
+export const sizeLines = (text: string, start: number, end: number, size: number | null) => markLines(text, start, end, (line, from, to) => setSize(line, from, to, size));
+
+/**
+ * The words selected from `start` to `end` given a font or a size by `mark`, line by line, as markup stays on its line:
+ * on each line only its words, after its alignment, heading or list marks (and before a heading's closing hashes); a
+ * table's rows, a photo, a break line and an empty line are left as they are. The note, and the selection over the
+ * same words.
+ */
+function markLines(text: string, start: number, end: number, mark: (line: string, from: number, to: number) => { text: string; start: number; end: number }): { text: string; start: number; end: number } {
+  let at = 0;
+  let moved = 0;
+  let newStart = start;
+  let newEnd = end;
+  let first = true;
+  const out = text.split("\n").map((line) => {
+    const lineStart = at;
+    at += line.length + 1;
+    // A selection that ends at the very start of a line leaves that line out.
+    if (lineStart > end || lineStart + line.length < start || (start < end && end === lineStart && line.length > 0)) return line;
+    const { markEnd, tail, line: read } = lineMarks(line);
+    if (read.kind === "blank" || read.kind === "rule" || read.kind === "table" || read.kind === "photo" || isTableRow(line)) return line;
+    const from = Math.max(markEnd, start - lineStart);
+    const to = Math.min(tail, end - lineStart);
+    if (from > to || (from === to && start < end)) return line;
+    const changed = mark(line, from, to);
+    if (first) newStart = lineStart + moved + changed.start;
+    first = false;
+    newEnd = lineStart + moved + changed.end;
+    moved += changed.text.length - line.length;
+    return changed.text;
+  });
+  return { text: out.join("\n"), start: newStart, end: Math.max(newStart, newEnd) };
 }

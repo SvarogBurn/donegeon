@@ -5,7 +5,7 @@ import { useNotesKeyCheck } from "../../hooks/notesKey";
 import { useMe, useWinter } from "../../hooks/useAuth";
 import { calmIn } from "../../lib/bigMoment";
 import { BACKGROUNDS, backgroundIn, barsIn, boxesIn, calmLook, themeOf, type BackgroundId, type BarFillId } from "../../lib/backgrounds";
-import { FONT_STACKS, textFont } from "../../lib/fonts";
+import { FONT_STACKS, shownFont, textFont } from "../../lib/fonts";
 import { useOnline } from "../../lib/offline/online";
 import { useAppLayout } from "../../lib/standalone";
 import { BigMoment } from "../BigMoment";
@@ -115,7 +115,7 @@ export function AppShell() {
   const usesAppLayout = useAppLayout();
   // Distraction free puts the simple font in the pixel one's place, and the theme's own for a picture or a see-through fill; the settings stay as saved.
   const calm = calmIn(user?.profile);
-  const calmFont = (font: TextFont) => (calm && font === "pixel" ? "plain" : font);
+  const calmFont = (font: TextFont) => shownFont(font, calm);
   const look = [backgroundIn(user?.profile), barsIn(user?.profile), boxesIn(user?.profile)] as const;
   // The account's fonts, on the page itself so that popups drawn outside the shell follow them too (see index.css).
   useTextFont("boxFont", calmFont(textFont(user?.boxFont)));

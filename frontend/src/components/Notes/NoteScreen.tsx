@@ -1,13 +1,19 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { useDeleteNote, useEditNote, useNotes } from "../../hooks/notes";
 import { useOnline } from "../../lib/offline/online";
+import { FONT_SIZES } from "../../../../shared/enums";
+import { useMe } from "../../hooks/useAuth";
+import { calmIn } from "../../lib/bigMoment";
 import { lineAlign, type Align } from "../../lib/noteText";
+import { markupRanges, type MarkupStyle } from "../../lib/markup";
+import { FONT_CHOICES, fontFamily, isTextFont, noteFontProps, noteSizeStyle, shownFont, textFont } from "../../lib/fonts";
+import { readStored, writeStored } from "../../lib/storage";
 import { FOLDER_COLOR, folderIconStyle } from "../../lib/frameTones";
 import { pathTo, treeOrder } from "../../lib/noteFolders";
-import type { Note, NoteFolder } from "../../types";
-import { NoteEditor } from "../TaskTree/NoteEditor";
+import type { Note, NoteFolder, TextFont } from "../../types";
+import { NoteEditor, type WordMarks } from "../TaskTree/NoteEditor";
 import { PhotoIcon } from "../TaskTree/PhotoIcon";
 import { DeleteOrKeep } from "../DeleteOrKeep";
 
@@ -55,6 +61,198 @@ function RuleIcon() {
       <rect x={0} y={9} width={8} height={2} opacity={0.5} />
     </svg>
   );
+}
+
+/** The page button's picture: a sheet with its corner turned and lines of text on it. */
+function PageIcon() {
+  return (
+    <svg viewBox="0 0 11 14" width="11" height="14" className="fill-current" shapeRendering="crispEdges" aria-hidden>
+      {[
+        [0, 0, 7, 1],
+        [0, 0, 1, 14],
+        [10, 3, 1, 11],
+        [0, 13, 11, 1],
+        [7, 0, 1, 4],
+        [7, 3, 4, 1],
+        [8, 1, 1, 1],
+        [9, 2, 1, 1],
+        [2, 6, 7, 1],
+        [2, 8, 7, 1],
+        [2, 10, 5, 1],
+      ].map(([x, y, width, height], i) => (
+        <rect key={i} x={x} y={y} width={width} height={height} />
+      ))}
+    </svg>
+  );
+}
+
+/** Whether notes are shown as a page on this device (the Page button): one setting for every note. */
+const PAGE_KEY = "donegeon.notePage";
+
+/** Pressed without taking the caret (or the selection) out of the text. */
+const keepCaret = { onPointerDown: (e: { preventDefault: () => void }) => e.preventDefault(), onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() };
+
+/** A list open under its button: closed by a click outside it, or by Escape (caught first, so the note under it stays open). */
+function usePopover(open: boolean, close: () => void, ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const onKeyDown = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), close());
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+}
+
+/** A row of a font's or a size's list: its value (null: the note's own, or the settings'), its name, and how it looks. */
+interface Choice<T> {
+  value: T | null;
+  label: string;
+  style?: CSSProperties;
+}
+
+/**
+ * A button and its list, for the words selected (in the text, or in a table) or, with none, for the whole note: the
+ * Font button and the Size button. Pressing either keeps the caret and the selection in the text.
+ */
+function WordsMenu<T>({
+  label,
+  title,
+  name,
+  choices,
+  noteValue,
+  wordsValue,
+  onWords,
+  onNote,
+  grid = false,
+}: {
+  label: ReactNode;
+  title: string;
+  /** "font", "size": the list's name. */
+  name: string;
+  /** The rows, for the words selected (`words`) or the note. */
+  choices: (words: boolean) => Choice<T>[];
+  noteValue: T | null;
+  /** Read as the list opens: the words selected and theirs now, or null when none are. */
+  wordsValue: () => { value: T | null } | null;
+  onWords: (value: T | null) => void;
+  onNote: (value: T | null) => void;
+  /** The rows after the first side by side, as short as numbers. */
+  grid?: boolean;
+}) {
+  // Open: for the words selected (theirs now), or for the note (null).
+  const [open, setOpen] = useState<{ words: { value: T | null } | null } | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+  usePopover(Boolean(open), () => setOpen(null), ref);
+
+  const words = open?.words ?? null;
+  const current = words ? words.value : noteValue;
+  const pickValue = (value: T | null) => {
+    setOpen(null);
+    if (words) onWords(value);
+    else onNote(value);
+  };
+  const row = ({ value, label, style }: Choice<T>, i: number) => (
+    <button
+      key={String(value)}
+      type="button"
+      className={`block w-full px-2 py-1.5 text-sm ${grid && i > 0 ? "text-center" : "col-span-full text-left"} ${current === value ? "bg-stone-200 text-stone-950 dark:bg-stone-800 dark:text-white" : "text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60"}`}
+      style={style}
+      aria-pressed={current === value}
+      {...keepCaret}
+      onClick={() => pickValue(value)}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <span ref={ref} className="relative flex flex-none">
+      <button type="button" className="btn-quiet !px-2 font-pixel text-[10px] text-stone-500" aria-expanded={Boolean(open)} title={title} {...keepCaret} onClick={() => setOpen(open ? null : { words: wordsValue() })}>
+        {label}
+      </button>
+      {open && (
+        <div className={`card absolute top-full right-0 z-20 mt-1 w-52 !p-1 shadow-lg ${grid ? "grid grid-cols-4" : ""}`} role="dialog" aria-label={words ? `The ${name} of the words selected` : `The ${name} of the note`}>
+          <p className="col-span-full px-2 pt-1 pb-1.5 font-pixel text-[8px] text-stone-500">{words ? "Words selected" : "This note"}</p>
+          {choices(Boolean(words)).map(row)}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** The Font button: each font named in itself; with no words selected, the whole note's font. */
+function FontMenu({ noteFont, marks, onNoteFont }: { noteFont: TextFont | null; marks: RefObject<WordMarks | null>; onNoteFont: (font: TextFont | null) => void }) {
+  return (
+    <WordsMenu<TextFont>
+      label="Aa"
+      title="The font of the words selected, or of the whole note when none are"
+      name="font"
+      choices={(words) => [
+        { value: null, label: words ? "The note's font" : "As in the settings" },
+        ...FONT_CHOICES.map(({ value, label }) => ({ value, label, style: { fontFamily: fontFamily(value), fontSize: value === "pixel" ? "10px" : undefined } })),
+      ]}
+      noteValue={noteFont}
+      wordsValue={() => {
+        const words = marks.current?.words();
+        return words ? { value: words.font } : null;
+      }}
+      onWords={(font) => marks.current?.setFont(font)}
+      onNote={onNoteFont}
+    />
+  );
+}
+
+/**
+ * The Size button, showing the size where the caret is (the words' own, else the note's): numbers as in a word
+ * processor, 12 the font's own size. With no words selected, the whole note's text (not its title).
+ */
+function SizeMenu({ shown, noteSize, marks, onNoteSize }: { shown: number; noteSize: number | null; marks: RefObject<WordMarks | null>; onNoteSize: (size: number | null) => void }) {
+  return (
+    <WordsMenu<number>
+      label={shown}
+      title="The text size of the words selected, or of the whole note when none are (12 is the font's own size)"
+      name="size"
+      grid
+      choices={(words) => [
+        { value: null, label: words ? "The note's size" : "Normal (12)" },
+        ...FONT_SIZES.filter((size) => words || size !== 12).map((size) => ({ value: size, label: String(size) })),
+      ]}
+      noteValue={noteSize}
+      wordsValue={() => {
+        const words = marks.current?.words();
+        return words ? { value: words.size } : null;
+      }}
+      onWords={(size) => marks.current?.setSize(size)}
+      onNote={onNoteSize}
+    />
+  );
+}
+
+/** The markup buttons, each looking as its words will: for whoever doesn't know the keys or the marks to type. */
+const MARK_BUTTONS: { style: MarkupStyle; marker: string; name: string; how: string; look: ReactNode }[] = [
+  { style: "bold", marker: "**", name: "Bold", how: "Ctrl+B, or type **words**", look: <span className="markup-bold">B</span> },
+  { style: "italic", marker: "*", name: "Italic", how: "Ctrl+I, or type *words*", look: <span className="markup-italic">I</span> },
+  { style: "underline", marker: "__", name: "Underline", how: "Ctrl+U, or type __words__", look: <u>U</u> },
+  { style: "mark", marker: "==", name: "Highlight", how: "type ==words==", look: <mark className="bg-yellow-200 px-0.5 text-stone-900 dark:bg-yellow-300">ab</mark> },
+  { style: "strike", marker: "~~", name: "Cross out", how: "type ~~words~~", look: <s>S</s> },
+];
+
+/**
+ * The markup the caret is in, read on its own line only (markup stays on its line, and a note can be a million
+ * characters): its buttons show pressed, and the size button shows a size the words have.
+ */
+function markupAt(text: string, at: number) {
+  const from = text.lastIndexOf("\n", at - 1) + 1;
+  const to = text.indexOf("\n", at);
+  return markupRanges(text.slice(from, to < 0 ? text.length : to), from)
+    .filter((range) => range.from + range.open <= at && range.to - range.close >= at)
+    .sort((a, b) => b.from - a.from);
 }
 
 /** What opening a note can say: it was just made, so it opens to be written in. */
@@ -165,6 +363,14 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
   const field = useRef<HTMLElement>(null);
   const titleField = useRef<HTMLInputElement>(null);
   const aligner = useRef<(to: Align | null) => number>(null);
+  const marks = useRef<WordMarks>(null);
+  const { user } = useMe();
+  // Shown as a page in the middle of a grey desk (on this device, for every note).
+  const [paged, setPaged] = useState(() => readStored(PAGE_KEY) === "1");
+  const togglePage = () => {
+    writeStored(PAGE_KEY, paged ? null : "1");
+    setPaged(!paged);
+  };
   const tableMaker = useRef<() => void>(null);
   const ruleMaker = useRef<() => void>(null);
   const photoMaker = useRef<() => void>(null);
@@ -211,6 +417,17 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
   const moveTo = (noteFolderId: string | null) => {
     if (noteFolderId !== note.noteFolderId) edit.mutate({ id: note.id, changes: { noteFolderId } });
   };
+  const setNoteFont = (font: TextFont | null) => {
+    if (font !== (note.font ?? null)) edit.mutate({ id: note.id, changes: { font } });
+  };
+  const fontProps = noteFontProps(note.font);
+  const setNoteSize = (fontSize: number | null) => {
+    if (fontSize !== (note.fontSize ?? null)) edit.mutate({ id: note.id, changes: { fontSize } });
+  };
+  // The note's text in its size, measured in the font it is shown in: its own, or the settings' (as AppShell shows it).
+  const sizeStyle = noteSizeStyle(isTextFont(note.font) ? note.font : shownFont(textFont(user?.notesFont), calmIn(user?.profile)), note.fontSize);
+  const atCaret = editing ? markupAt(text, caret) : [];
+  const styled = new Set<string>(atCaret.map((range) => range.style));
 
   // Back where it was opened from: the Notes page, a folder, the search.
   const back = () => (location.key === "default" ? navigate("/notes", { replace: true }) : navigate(-1));
@@ -237,15 +454,32 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-100 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] dark:bg-stone-950" role="dialog" aria-label="Note">
-      <div className={`space-y-3 px-6 py-3 sm:px-12 ${online ? "" : "pt-14"}`}>
+    <div className={`fixed inset-0 z-50 overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${paged ? "note-desk" : "bg-stone-100 dark:bg-stone-950"}`} role="dialog" aria-label="Note">
+      <div className={`space-y-3 py-3 ${paged ? "px-2 sm:px-6" : "px-6 sm:px-12"} ${online ? "" : "pt-14"}`}>
         {/* Stays at the top while a long note is scrolled, so the alignment is at hand while writing. */}
-        <div className={`sticky z-10 -my-1 flex items-center justify-between gap-2 bg-stone-100 py-1 dark:bg-stone-950 ${online ? "top-0" : "top-14"}`}>
+        <div className={`sticky z-10 -my-1 flex flex-wrap items-center justify-between gap-2 py-1 ${paged ? "note-desk" : "bg-stone-100 dark:bg-stone-950"} ${online ? "top-0" : "top-14"}`}>
           <button type="button" className="btn-quiet font-pixel text-[10px]" onClick={back}>
             ‹ Back
           </button>
           {editing && (
-            <span className="flex items-center gap-3">
+            <span className="flex flex-wrap items-center gap-3">
+              {/* Pressed without taking the caret out of the text: the words selected get it (or lose it). */}
+              <span className="flex items-center gap-1" role="group" aria-label="Formatting">
+                {MARK_BUTTONS.map(({ style, marker, name, how, look }) => (
+                  <button
+                    key={style}
+                    type="button"
+                    className={`btn-quiet !px-2 font-pixel text-[10px] ${styled.has(style) ? "text-[#3544a1] dark:text-[#cbdbfc]" : "text-stone-500"}`}
+                    aria-label={name}
+                    aria-pressed={styled.has(style)}
+                    title={`${name} the words selected (${how})`}
+                    {...keepCaret}
+                    onClick={() => marks.current?.mark(marker)}
+                  >
+                    {look}
+                  </button>
+                ))}
+              </span>
               {/* Pressed without taking the caret out of the text: the line it is on (or every line selected) moves. */}
               <span className="flex items-center gap-1" role="group" aria-label="Line alignment">
                 {ALIGNS.map(({ to, name }) => (
@@ -299,26 +533,41 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
               </button>
             </span>
           )}
-          {confirming ? (
-            <span className="flex items-center gap-2 text-xs">
-              Delete this note?
-              <DeleteOrKeep
-                onDelete={() => {
-                  deleted.current = true;
-                  remove.mutate({ id: note.id });
-                  back();
-                }}
-                onKeep={() => setConfirming(false)}
-              />
-            </span>
-          ) : (
-            <button type="button" className="btn-quiet text-xs text-stone-500" onClick={() => setConfirming(true)}>
-              Delete
+          <span className="flex items-center gap-1">
+            <FontMenu noteFont={note.font ?? null} marks={marks} onNoteFont={setNoteFont} />
+            <SizeMenu shown={atCaret.find((range) => range.style === "size")?.size ?? note.fontSize ?? 12} noteSize={note.fontSize ?? null} marks={marks} onNoteSize={setNoteSize} />
+            <button
+              type="button"
+              className={`btn-quiet !px-2 ${paged ? "text-[#3544a1] dark:text-[#cbdbfc]" : "text-stone-500"}`}
+              aria-label="Show as a page"
+              aria-pressed={paged}
+              title="Shows the note as a page in the middle, as a word processor does (on this device, for every note)"
+              {...keepCaret}
+              onClick={togglePage}
+            >
+              <PageIcon />
             </button>
-          )}
+            {confirming ? (
+              <span className="flex items-center gap-2 text-xs">
+                Delete this note?
+                <DeleteOrKeep
+                  onDelete={() => {
+                    deleted.current = true;
+                    remove.mutate({ id: note.id });
+                    back();
+                  }}
+                  onKeep={() => setConfirming(false)}
+                />
+              </span>
+            ) : (
+              <button type="button" className="btn-quiet text-xs text-stone-500" onClick={() => setConfirming(true)}>
+                Delete
+              </button>
+            )}
+          </span>
         </div>
-        {/* The title and the text: in the font picked for notes. */}
-        <div className="space-y-3" data-text="notes">
+        {/* The title and the text: in the note's own font, or the one picked for notes; as a page, or on the screen. */}
+        <div className={`space-y-3 ${paged ? "note-page" : ""}`} data-text="notes" {...fontProps}>
           <div className="flex items-center gap-3">
             <input
               className="note-title min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-stone-400"
@@ -336,7 +585,8 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
             />
             {folders.length > 0 && <FolderTag noteFolderId={note.noteFolderId} folders={folders} onMove={moveTo} />}
           </div>
-          {/* Always the editor: it reads as written, and a tap anywhere in it (or the empty page under it) writes there. */}
+          {/* Always the editor: it reads as written, and a tap anywhere in it (or the empty page under it) writes there. In the note's size; the title isn't. */}
+          <div style={sizeStyle}>
           <NoteEditor
             ref={field}
             value={text}
@@ -349,6 +599,7 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
             label="Note"
             bare
             aligner={aligner}
+            wordMarks={marks}
             tableMaker={tableMaker}
             ruleMaker={ruleMaker}
             photoMaker={photoMaker}
@@ -357,8 +608,9 @@ function Screen({ note, folders }: { note: Note; folders: NoteFolder[] }) {
             hint="Tap to write. * or - starts a list"
             autoFocus={isFresh}
             maxLength={1_000_000}
-            className="min-h-[60dvh] cursor-text text-sm"
+            className={`cursor-text text-sm ${paged ? "min-h-[50dvh]" : "min-h-[60dvh]"}`}
           />
+          </div>
         </div>
       </div>
     </div>,

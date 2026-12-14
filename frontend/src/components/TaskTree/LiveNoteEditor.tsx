@@ -3,7 +3,8 @@ import { EditorSelection, EditorState, StateField, Transaction, type Line, type 
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, placeholder, runScopeHandlers, type Command, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useChange } from "../../hooks/mutations";
-import { markupRanges, parseMarkup, toggleMarker, type MarkupNode, type MarkupStyle } from "../../lib/markup";
+import { fontFamily, wordSize } from "../../lib/fonts";
+import { fontAt, markupRanges, parseMarkup, setFont, setSize, sizeAt, toggleMarker, type MarkupNode, type MarkupStyle } from "../../lib/markup";
 import {
   addColumn,
   addRow,
@@ -14,6 +15,8 @@ import {
   doubledMarker,
   enterOnLine,
   findTables,
+  fontLines,
+  sizeLines,
   isPhotoLine,
   isTableRow,
   isTableShortcut,
@@ -29,6 +32,7 @@ import {
   readTable,
   removeColumn,
   removeRow,
+  sliceTable,
   withCell,
   writePhoto,
   writeTable,
@@ -191,9 +195,14 @@ function readAsWritten(view: EditorView): DecorationSet {
     if (tail < line.text.length) marks.push((writing ? faint : hidden).range(line.from + tail, line.to));
 
     for (const range of markupRanges(line.text.slice(markEnd, tail), line.from + markEnd)) {
-      marks.push(Decoration.mark({ class: STYLE_CLASS[range.style] }).range(range.from + range.size, range.to - range.size));
+      const look = range.font
+        ? Decoration.mark({ class: "markup-font", attributes: { "data-font": range.font, style: `font-family: ${fontFamily(range.font)}` } })
+        : range.size
+          ? Decoration.mark({ class: "markup-size", attributes: { "data-size": String(range.size), style: `font-size: ${wordSize(range.size)}` } })
+          : Decoration.mark({ class: STYLE_CLASS[range.style as MarkupStyle] });
+      marks.push(look.range(range.from + range.open, range.to - range.close));
       const marker = touches(range.from, range.to) ? faint : hidden;
-      marks.push(marker.range(range.from, range.from + range.size), marker.range(range.to - range.size, range.to));
+      marks.push(marker.range(range.from, range.from + range.open), marker.range(range.to - range.close, range.to));
     }
   }
   return Decoration.set(marks, true);
@@ -279,9 +288,17 @@ const MARKUP_TAG: Record<MarkupStyle, [tag: string, className: string]> = { bold
 const markupDom = (nodes: MarkupNode[]): Node[] =>
   nodes.map((node) => {
     if (typeof node === "string") return document.createTextNode(node);
-    const [tag, className] = MARKUP_TAG[node.style];
+    const [tag, className] = node.style === "font" ? ["span", "markup-font"] : node.style === "size" ? ["span", "markup-size"] : MARKUP_TAG[node.style];
     const element = document.createElement(tag);
     element.className = className;
+    if (node.style === "font") {
+      element.dataset.font = node.font;
+      element.style.fontFamily = fontFamily(node.font);
+    }
+    if (node.style === "size") {
+      element.dataset.size = String(node.size);
+      element.style.fontSize = wordSize(node.size);
+    }
     element.append(...markupDom(node.children));
     return element;
   });
@@ -299,7 +316,7 @@ function fillCell(cell: HTMLElement, text: string) {
 const HANDLES = {
   row: { label: (n: number) => `Row ${n}`, title: "Select this row (Shift: and the rows to it). Drag to move it" },
   column: { label: (n: number) => `Column ${n}`, title: "Select this column (Shift: and the columns to it). Drag to move it" },
-  table: { label: () => "Table", title: "Select the table. Drag to move it in the note" },
+  table: { label: () => "Table", title: "Select the table (then Ctrl+C copies it, Ctrl+X cuts it). Drag to move it in the note" },
 } as const;
 
 /** The table's handle's picture: an arrow four ways, in pixels drawn two to one (a row's or column's is a circle, by its CSS). */
@@ -575,18 +592,51 @@ function pickKeys(view: EditorView, e: KeyboardEvent) {
     if (tableFrom(view.state.doc, spot.from)) again(picked.asked);
     else view.focus();
   } else if (e.key === "Delete" || e.key === "Backspace") {
-    const wide = cells.left === 0 && cells.right === table.aligns.length - 1;
-    const tall = cells.top === 0 && cells.bottom === table.rows.length - 1;
-    const next =
-      e.key === "Backspace" || (!wide && !tall)
-        ? clearCells(table, cells)
-        : wide
-          ? removeRow(table, cells.top, cells.bottom - cells.top + 1)
-          : removeColumn(table, cells.left, cells.right - cells.left + 1);
-    rewrite(view, spot, next);
-    if (next) again(cells);
+    if (takeOut(view, spot, cells, e.key === "Backspace")) again(cells);
   } else return;
   e.preventDefault();
+}
+
+/**
+ * The cells selected taken out: the rows (or columns) they cover whole, the whole table if that is all of it, or else
+ * only their words (as `emptyOnly` always does). Whether the table is still there.
+ */
+function takeOut(view: EditorView, spot: TableSpot, cells: TableCells, emptyOnly = false): boolean {
+  const { table } = spot;
+  const wide = cells.left === 0 && cells.right === table.aligns.length - 1;
+  const tall = cells.top === 0 && cells.bottom === table.rows.length - 1;
+  const next =
+    emptyOnly || (!wide && !tall)
+      ? clearCells(table, cells)
+      : wide
+        ? removeRow(table, cells.top, cells.bottom - cells.top + 1)
+        : removeColumn(table, cells.left, cells.right - cells.left + 1);
+  rewrite(view, spot, next);
+  return Boolean(next);
+}
+
+/**
+ * Copy, cut and paste on a table's selection (a block of cells, rows, columns or the whole table, its grid focused):
+ * copied as a table of its own (markdown's rows), which pasted anywhere in a note is a table again; cut is copied, then
+ * taken out as Delete does. Pasted while a table is selected, it goes in on a line of its own under the table.
+ */
+function clipboardOnPick(view: EditorView, dom: HTMLElement, e: ClipboardEvent) {
+  const picked = picks.get(view);
+  const spot = picked?.dom === dom && tableFrom(view.state.doc, picked.from);
+  if (!picked || !spot || !e.clipboardData) return;
+  e.preventDefault();
+  if (e.type === "paste") {
+    const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    if (!text) return;
+    const insert = `\n${text}`;
+    view.dispatch({ changes: { from: spot.to, insert }, selection: { anchor: spot.to + insert.length }, scrollIntoView: true, userEvent: "input.paste", annotations: isolateHistory.of("full") });
+    view.focus();
+    return;
+  }
+  e.clipboardData.setData("text/plain", writeTable(sliceTable(spot.table, picked.cells)));
+  if (e.type === "cut") {
+    if (takeOut(view, spot, picked.cells)) pick(view, spot.from, picked.cells, picked.anchor);
+  }
 }
 
 /**
@@ -725,6 +775,8 @@ const TABLE_BUTTONS: { name: string; title: string; run: (table: NoteTable, cell
   { name: "− Row", title: "Takes this row out (or the rows selected)", run: (table, { top, bottom, left }) => [removeRow(table, top, bottom - top + 1), top, left] },
   { name: "− Column", title: "Takes this column out (or the columns selected)", run: (table, { top, left, right }) => [removeColumn(table, left, right - left + 1), top, left] },
   { name: "Header", title: "The first row as the table's header", run: (table, { top, left }) => [{ ...table, header: !table.header }, top, left] },
+  // (Handled apart: it selects, nothing changes.)
+  { name: "Select table", title: "Selects the whole table: then Ctrl+C copies it, Ctrl+X cuts it, Delete takes it out. To move it, drag the arrows at its corner", run: (table) => [table, 0, 0] },
   { name: "Delete table", title: "Takes the whole table out", run: () => [null, 0, 0] },
 ];
 
@@ -758,6 +810,7 @@ class TableWidget extends WidgetType {
         button.addEventListener("click", () => {
           const spot = tableFrom(view.state.doc, view.posAtDOM(dom));
           if (!spot) return;
+          if (name === "Select table") return pick(view, spot.from, blockOf(spot.table, "table", 0));
           const open = openCells.get(view);
           const picked = picks.get(view);
           // The cells selected, else the cell being written in, else the last row.
@@ -774,6 +827,7 @@ class TableWidget extends WidgetType {
     // Focused while a row, a column or the table is selected (see pick).
     dom.tabIndex = -1;
     dom.addEventListener("keydown", (e) => pickKeys(view, e));
+    for (const kind of ["copy", "cut", "paste"] as const) dom.addEventListener(kind, (e) => clipboardOnPick(view, dom, e));
     dom.addEventListener("focusout", (e) => {
       if (e.target !== dom || picks.get(view)?.dom !== dom) return;
       picks.delete(view);
@@ -891,6 +945,41 @@ function gridAt(state: EditorState, at: number) {
   state.field(tables).grids.between(at, at, (from, to) => void (found = { from, to }));
   return found as { from: number; to: number } | null;
 }
+
+/**
+ * The tables a selection in the text takes in whole (swept over with the mouse, Shift+arrows, Ctrl+A) shown selected,
+ * as the words around them are: copied, cut or dragged with them, a table goes too (its lines are the note's).
+ */
+const tablesSelected = EditorView.updateListener.of((update) => {
+  if (!(update.selectionSet || update.docChanged || update.focusChanged || update.viewportChanged)) return;
+  const { view, state } = update;
+  const ranges = view.hasFocus ? state.selection.ranges.filter((range) => !range.empty) : [];
+  state.field(tables).grids.between(0, state.doc.length, (from, to) => {
+    tableDom(view, from)?.classList.toggle("cm-note-in-selection", ranges.some((range) => range.from <= from && range.to >= to));
+  });
+});
+
+/**
+ * Lines pasted into the text whose first (or last) is a table's row, at a caret with words before (or after) it on its
+ * line: put on lines of their own, so they read as a table and the words stay as they were.
+ */
+const pasteTables = EditorView.domEventHandlers({
+  paste(e, view) {
+    const text = e.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
+    if (!text) return false;
+    const lines = text.split("\n");
+    const { from, to } = view.state.selection.main;
+    const line = view.state.doc.lineAt(from);
+    const endLine = view.state.doc.lineAt(to);
+    const before = isTableRow(lines[0]) && view.state.doc.sliceString(line.from, from).trim() ? "\n" : "";
+    const after = isTableRow(lines[lines.length - 1]) && view.state.doc.sliceString(to, endLine.to).trim() ? "\n" : "";
+    if (!before && !after) return false;
+    e.preventDefault();
+    const insert = before + text + after;
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true, userEvent: "input.paste" });
+    return true;
+  },
+});
 
 /**
  * The cell being written in, kept: drawn again (its table changed shape, undone or redone), it is opened again where
@@ -1569,7 +1658,7 @@ const looks = EditorView.theme({
  * NoteEditor's field (see there): a CodeMirror editor, loaded only when a note is first written in. The note reads as it
  * will look while it is written; only the line being written on (and the markup the caret is in) shows its marks.
  */
-export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, className = "", label = "Task note", bare = false, onSelect, aligner, tableMaker, ruleMaker, photoMaker, owner, hint = "Note. * or - starts a list", autoFocus = false, maxLength = MAX_LENGTH }: NoteEditorProps) {
+export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, className = "", label = "Task note", bare = false, onSelect, aligner, wordMarks, tableMaker, ruleMaker, photoMaker, owner, hint = "Note. * or - starts a list", autoFocus = false, maxLength = MAX_LENGTH }: NoteEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const stop = useRef(false);
@@ -1656,6 +1745,8 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
           }),
           livePreview,
           tables,
+          tablesSelected,
+          pasteTables,
           cellsKept,
           photos,
           photosKept,
@@ -1706,6 +1797,65 @@ export default function LiveNoteEditor({ value, onChange, onDone, onFocus, ref, 
     replaceWith(editor, aligned.text, aligned.start, aligned.end);
     return aligned.start;
   });
+  /**
+   * The words selected changed by `change` (their text, and where the selection is in it): in a cell being written in,
+   * in every cell selected (all its words), or else in the note's text by `inText`.
+   */
+  const changeWords = (change: (text: string, start: number, end: number) => { text: string; start: number; end: number }, inText: (editor: EditorView) => void) => {
+    const editor = view.current;
+    if (!editor) return;
+    // Words selected in a cell being written in.
+    const open = openCells.get(editor);
+    if (open?.area === document.activeElement) {
+      const { area, row, column } = open;
+      const changed = change(area.value, area.selectionStart, area.selectionEnd);
+      area.value = changed.text;
+      area.setSelectionRange(changed.start, changed.end);
+      writeCell(editor, area, row, column, true);
+      return;
+    }
+    // Cells selected: all the words in each.
+    const picked = picks.get(editor);
+    const spot = picked?.dom === document.activeElement && tableFrom(editor.state.doc, picked.from);
+    if (picked && spot) {
+      const { top, bottom, left, right } = picked.cells;
+      const rows = spot.table.rows.map((cells, r) => cells.map((cell, c) => (r < top || r > bottom || c < left || c > right || !cell ? cell : change(cell, 0, cell.length).text)));
+      rewrite(editor, spot, { ...spot.table, rows });
+      pick(editor, spot.from, picked.asked, picked.anchor);
+      return;
+    }
+    // A photo has its own place and caption.
+    if (document.activeElement?.closest(".cm-note-photo")) return;
+    inText(editor);
+  };
+  /** Words selected in the text given a font or a size, line by line; nothing selected, nothing to give it to. */
+  const inLines = (lines: (text: string, from: number, to: number) => { text: string; start: number; end: number }) => (editor: EditorView) => {
+    const { from, to } = editor.state.selection.main;
+    if (from === to) return;
+    const changed = lines(editor.state.doc.toString(), from, to);
+    replaceWith(editor, changed.text, changed.start, changed.end);
+  };
+  useImperativeHandle(wordMarks, () => ({
+    words: () => {
+      const editor = view.current;
+      if (!editor) return null;
+      const open = openCells.get(editor);
+      if (open?.area === document.activeElement) {
+        const { area } = open;
+        const { selectionStart: start, selectionEnd: end, value } = area;
+        return start < end ? { font: fontAt(value, start, end), size: sizeAt(value, start, end) } : null;
+      }
+      if (picks.get(editor)?.dom === document.activeElement) return { font: null, size: null };
+      if (document.activeElement?.closest(".cm-note-photo")) return null;
+      const { from, to } = editor.state.selection.main;
+      const text = editor.state.doc.toString();
+      return from < to ? { font: fontAt(text, from, to), size: sizeAt(text, from, to) } : null;
+    },
+    setFont: (font) => changeWords((text, start, end) => setFont(text, start, end, font), inLines((text, from, to) => fontLines(text, from, to, font))),
+    setSize: (size) => changeWords((text, start, end) => setSize(text, start, end, size), inLines((text, from, to) => sizeLines(text, from, to, size))),
+    // As Ctrl+B does: with nothing selected, the caret goes between a new pair.
+    mark: (marker) => changeWords((text, start, end) => toggleMarker(text, start, end, marker), (editor) => markWith(marker)(editor)),
+  }));
   useImperativeHandle(tableMaker, () => () => view.current && putTable(view.current));
   useImperativeHandle(ruleMaker, () => () => view.current && putRule(view.current));
   // The picker opened from the click (a browser opens it only then); closed, the caret is back in the note.

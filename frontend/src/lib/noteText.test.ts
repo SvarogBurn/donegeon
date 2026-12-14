@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addColumn, addRow, alignLines, clearCells, moveColumn, moveRow, isTableShortcut, placeTable, doubledMarker, enterOnLine, findTables, isRule, isTableRow, itemPrefix, lineAlign, newTable, parseNote, removeColumn, removeRow, withCell, writeTable, readPhoto, writePhoto, newPhoto, photoIdsIn, stripPhotos, placeLine } from "./noteText";
+import { fontLines, sizeLines, sliceTable, addColumn, addRow, alignLines, clearCells, moveColumn, moveRow, isTableShortcut, placeTable, doubledMarker, enterOnLine, findTables, isRule, isTableRow, itemPrefix, lineAlign, newTable, parseNote, removeColumn, removeRow, withCell, writeTable, readPhoto, writePhoto, newPhoto, photoIdsIn, stripPhotos, placeLine } from "./noteText";
 
 describe("parseNote", () => {
   it("reads text, blank lines and list items", () => {
@@ -273,5 +273,44 @@ describe("photos", () => {
     expect(placeLine("a\nP\nb\nc", 2, 4)).toEqual({ text: "a\nb\nc\nP", from: 6 });
     expect(placeLine("a\nP\nb", 2, 0)).toEqual({ text: "P\na\nb", from: 0 });
     expect(placeLine("a\nP\nb", 2, 2)).toEqual({ text: "a\nP\nb", from: 2 });
+  });
+});
+
+describe("fontLines", () => {
+  it("puts one line's words in a font", () => {
+    expect(fontLines("Dear Sir", 5, 8, "times")).toEqual({ text: "Dear [Sir]{times}", start: 6, end: 9 });
+  });
+  it("goes line by line, after each line's own marks, past tables and break lines", () => {
+    const note = "# Plan\n- buy milk\n| a | b |\n-----\n<> end";
+    expect(fontLines(note, 0, note.length, "plain").text).toBe("# [Plan]{plain}\n- [buy milk]{plain}\n| a | b |\n-----\n<> [end]{plain}");
+  });
+  it("selects the same words after", () => {
+    const changed = fontLines("ab\ncd", 1, 4, "times");
+    expect(changed.text).toBe("a[b]{times}\n[c]{times}d");
+    expect(changed.text.slice(changed.start, changed.end)).toBe("b]{times}\n[c");
+  });
+  it("takes fonts off every line", () => {
+    expect(fontLines("[a]{times}\n[b]{plain}", 0, 21, null).text).toBe("a\nb");
+  });
+  it("leaves a line the selection ends at the start of", () => {
+    expect(fontLines("ab\ncd", 0, 3, "times").text).toBe("[ab]{times}\ncd");
+  });
+});
+
+describe("sizeLines", () => {
+  it("goes line by line, after each line's own marks, and takes sizes off", () => {
+    const note = "# Plan\n- buy milk\n| a | b |";
+    expect(sizeLines(note, 0, note.length, 18).text).toBe("# [Plan]{18}\n- [buy milk]{18}\n| a | b |");
+    expect(sizeLines("[a]{18}\n[b]{8}", 0, 15, null).text).toBe("a\nb");
+  });
+});
+
+describe("sliceTable", () => {
+  const table = { header: true, aligns: [undefined, "center" as const, undefined], rows: [["h1", "h2", "h3"], ["a", "b", "c"], ["d", "e", "f"]] };
+  it("copies a block of cells as a table", () => {
+    expect(sliceTable(table, { top: 1, left: 1, bottom: 2, right: 2 })).toEqual({ header: false, aligns: ["center", undefined], rows: [["b", "c"], ["e", "f"]] });
+  });
+  it("keeps the header when the block starts there", () => {
+    expect(sliceTable(table, { top: 0, left: 0, bottom: 2, right: 2 })).toEqual(table);
   });
 });

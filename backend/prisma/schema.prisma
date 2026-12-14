@@ -52,13 +52,14 @@ enum DeadlineToday {
   dayBefore
 }
 
-// A font the user can pick for the text in the boxes or in the notes: the pixel one, an ordinary one, OpenDyslexic, or
-// large print (Atkinson Hyperlegible, much bigger).
+// A font the user can pick for the text in the boxes or in the notes: the pixel one, an ordinary one, OpenDyslexic,
+// large print (Atkinson Hyperlegible, much bigger), or Times New Roman.
 enum TextFont {
   pixel
   plain
   dyslexic
   large
+  times
 }
 
 // What cost the character: a deadline gone by with its task open, or a round of a schedule not done (health), or a day
@@ -621,6 +622,10 @@ model Note {
   title        String    @default("")
   text         String    @default("")
   noteFolderId String?
+  // The note's own font; null: the one picked for notes in the settings.
+  font         TextFont?
+  // The size of its text, as in a word processor (shared FONT_SIZES); null: 12, the font's own size.
+  fontSize     Int?
   position     Int       @default(0)
   // Soft delete, as for tasks: it can be brought back for RESTORABLE_MS, then purgeDeleted removes it.
   deletedAt    DateTime?

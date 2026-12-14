@@ -9,7 +9,9 @@ import { newId } from "./offline/changes";
  * The photos in notes on this device. A photo put in a note is shrunk here (longest side MAX_SIDE, about half a megabyte),
  * kept in IndexedDB and shown from there at once; sending it waits in the offline queue like any change (photoAdd,
  * lib/offline/photoChanges), so one put in offline goes up once there is a connection. A photo fetched from the server is
- * kept there too, opened if it was sealed, so a photo seen once shows offline.
+ * kept there too, opened if it was sealed, so a photo seen once shows offline. The browser is asked to keep them (not to
+ * clear them when the device runs short of room), and a photo the server has lost (its store wiped) is sent again by a
+ * device that still has it (checkKept).
  */
 
 /** A photo's longest side once shrunk, in pixels. */
@@ -87,8 +89,17 @@ export async function shrinkPhoto(file: Blob): Promise<{ bytes: Blob; type: stri
   return { bytes: made, type: made.type, w, h };
 }
 
+/** Asked once a page: the browser keeps this site's storage (the photos) even when the device runs short of room. */
+let askedToKeep = false;
+function askToKeep() {
+  if (askedToKeep) return;
+  askedToKeep = true;
+  void navigator.storage?.persist?.().catch(() => false);
+}
+
 /** A photo put in a note on this device: shrunk and kept, ready to show and to send. Its id, its type and size. */
 export async function keepNewPhoto(file: Blob): Promise<{ id: string; type: string; w: number; h: number }> {
+  askToKeep();
   const shrunk = await shrinkPhoto(file);
   const id = newId();
   await keepPhoto(id, { ...shrunk, sent: false });
@@ -131,12 +142,48 @@ async function fetchPhoto(id: string, key?: CryptoKey): Promise<KeptPhoto> {
 export function photoUrl(id: string): Promise<string> {
   let url = shown.get(id);
   if (!url) {
-    url = (async () => URL.createObjectURL(((await keptPhoto(id)) ?? (await fetchPhoto(id))).bytes))();
+    url = (async () => {
+      const kept = await keptPhoto(id);
+      if (kept?.sent) checkKept(id);
+      return URL.createObjectURL((kept ?? (await fetchPhoto(id))).bytes);
+    })();
     // Not had: asked again the next time it is shown.
     url.catch(() => shown.delete(id));
     shown.set(id, url);
   }
   return url;
+}
+
+/** The photos shown from this device's copy, to ask the server about (once a page each); asked together, a moment after. */
+const toCheck = new Set<string>();
+const checked = new Set<string>();
+let checkTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * A photo shown from this device's copy, which the server was sent: the server is asked (with the others shown about
+ * then) whether its store still has it. One it lost (the host's own disk wiped, say) is sent again from here, quietly;
+ * if that fails, the next page that shows it asks again.
+ */
+function checkKept(id: string) {
+  if (checked.has(id)) return;
+  checked.add(id);
+  toCheck.add(id);
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(async () => {
+    const ids = [...toCheck];
+    toCheck.clear();
+    if (!navigator.onLine) return void ids.forEach((each) => checked.delete(each));
+    for (let at = 0; at < ids.length; at += 200) {
+      const batch = ids.slice(at, at + 200);
+      try {
+        const { missing } = await api<{ missing: { id: string; owner: string }[] }>("/photos/check", { method: "POST", body: { ids: batch } });
+        for (const photo of missing) await sendPhoto(photo.id, photo.owner).catch(() => checked.delete(photo.id));
+      } catch {
+        // The server away: asked again the next time they are shown.
+        for (const each of batch) checked.delete(each);
+      }
+    }
+  }, 2000);
 }
 
 /**

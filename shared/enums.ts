@@ -22,8 +22,15 @@ export const DEADLINE_TODAY = ["never", "day", "dayBefore"] as const;
 export type DeadlineToday = (typeof DEADLINE_TODAY)[number];
 
 /** The fonts the text in the boxes, or in the notes, can be in (see frontend/src/lib/fonts.ts). */
-export const TEXT_FONTS = ["pixel", "plain", "dyslexic", "large"] as const;
+export const TEXT_FONTS = ["pixel", "plain", "dyslexic", "large", "times"] as const;
 export type TextFont = (typeof TEXT_FONTS)[number];
+
+/**
+ * The text sizes a note, or words in one, can be in: numbers as in a word processor, 12 the font's own size (so each is
+ * n / 12 of it, the same in every font). See frontend/src/lib/fonts.ts.
+ */
+export const FONT_SIZES = [8, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48] as const;
+export type FontSize = (typeof FONT_SIZES)[number];
 
 export const FEEDBACK_KINDS = ["bug", "feature", "feedback"] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];

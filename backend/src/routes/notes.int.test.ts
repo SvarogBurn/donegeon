@@ -61,6 +61,23 @@ describe("a note's length", () => {
   });
 });
 
+describe("a note's look", () => {
+  it("keeps its font and size, back to the settings' with null", async () => {
+    const { call } = await user();
+    const made = await call("POST", "/notes", { text: "a", font: "times", fontSize: 18 });
+    expect(made.status).toBe(201);
+    expect((await call("GET", "/notes")).body.notes[0]).toMatchObject({ font: "times", fontSize: 18 });
+    expect((await call("PATCH", `/notes/${made.body.note.id}`, { fontSize: 36 })).status).toBe(200);
+    expect((await call("GET", "/notes")).body.notes[0]).toMatchObject({ font: "times", fontSize: 36 });
+    await call("PATCH", `/notes/${made.body.note.id}`, { font: null, fontSize: null });
+    expect((await call("GET", "/notes")).body.notes[0]).toMatchObject({ font: null, fontSize: null });
+  });
+  it("refuses a size that isn't one of the sizes", async () => {
+    const { call } = await user();
+    for (const fontSize of [13, 0, 12.5, "12"]) expect((await call("POST", "/notes", { fontSize })).status, String(fontSize)).toBe(400);
+  });
+});
+
 describe("asking for what changed", () => {
   it("sends only the notes changed since, and every note's id in order", async () => {
     const { call, id } = await user();

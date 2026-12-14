@@ -7,6 +7,7 @@ import { NoteText } from "../TaskTree/NoteText";
 import { TileControlsContext } from "../Tiles/TileFrame";
 import { DeleteOrKeep } from "../DeleteOrKeep";
 import { stripPhotos } from "../../lib/noteText";
+import { noteFontProps } from "../../lib/fonts";
 
 /**
  * A note as a small card (the Notes page, two to a row on a phone; or a folder that shows it): its title in bold, and
@@ -14,7 +15,7 @@ import { stripPhotos } from "../../lib/noteText";
  * fills the card from the top. A tap opens it on a screen of its own (/notes/:id). The x in its corner
  * deletes it (asked first, over the card); the tab button beside it drags it onto a folder (TileFrame's controls,
  * given by the grid or the Notes page). On the Notes page it is in the notes' font; shown in a folder (`inBox`), in the
- * boxes' one.
+ * boxes' one; either way in its own font if it has one.
  */
 export function NoteCard({ note, inBox = false }: { note: Note; inBox?: boolean }) {
   const controls = useContext(TileControlsContext);
@@ -24,7 +25,7 @@ export function NoteCard({ note, inBox = false }: { note: Note; inBox?: boolean 
   // What it is called (to be read out, and in the delete button's name): its title, or else its first line.
   const name = note.title || stripPhotos(text).split("\n")[0].trim();
   return (
-    <div className="relative" data-text={inBox ? "box" : "notes"}>
+    <div className="relative" data-text={inBox ? "box" : "notes"} {...noteFontProps(note.font)}>
       <Link to={`/notes/${note.id}`} className="note-paper note-card flex flex-col" data-note={note.id} aria-label={`Note ${name || "with nothing in it yet"}`}>
         {(note.title || !text) && (
           <span className={`mb-1 block flex-none truncate note-title text-sm leading-snug font-bold markup-bold ${controls ? "pr-12" : "pr-6"}`}>

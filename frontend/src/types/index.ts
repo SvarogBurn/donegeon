@@ -160,6 +160,10 @@ export interface Note {
   text: string;
   /** The Notes page folder it is in; null = only under "All". */
   noteFolderId: string | null;
+  /** Its own font; null (or none, from an older answer) = the one picked for notes. */
+  font?: TextFont | null;
+  /** Its text size (one of FONT_SIZES); null (or none) = 12, the font's own. */
+  fontSize?: number | null;
   position: number;
   createdAt: string;
   updatedAt: string;

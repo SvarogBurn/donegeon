@@ -5,7 +5,7 @@ import { PHOTO_ROOM } from "../lib/photos.js";
 import { photoKey, photoStore } from "../lib/photoStore.js";
 import { prisma } from "../lib/prisma.js";
 import { userId } from "../middleware/requireAuth.js";
-import { id } from "../schemas/common.js";
+import { id, photoIds } from "../schemas/common.js";
 
 /** The biggest photo taken: the app shrinks a photo to about half a megabyte; a GIF is kept as it is, up to 5 MB. */
 export const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
@@ -32,7 +32,8 @@ export const photosRouter = Router();
 
 /**
  * A photo sent: made on the device (its id too), so sending it again (the offline queue does when an answer was lost)
- * is no error. As with a note's words, a sealed photo is refused while the account has no notes key; one sent plain
+ * is no error. Sent again when the store has lost its bytes (a host's own disk wiped, see POST /photos/check), they are
+ * put back. As with a note's words, a sealed photo is refused while the account has no notes key; one sent plain
  * while it has (from a device that didn't know yet) is sealed by the next device that opens the Notes page.
  */
 photosRouter.put("/:id", async (req, res) => {
@@ -44,7 +45,7 @@ photosRouter.put("/:id", async (req, res) => {
   const sealed = input.sealed === "1";
   const made = await prisma.photo.findUnique({ where: { id: photoId } });
   if (made && made.userId !== owner) throw new HttpError(409, "That already exists");
-  if (made && input.replace === "0") return void res.json({ photo: made });
+  if (made && input.replace === "0" && (await photoStore().has(photoKey(owner, photoId)))) return void res.json({ photo: made });
 
   if (sealed) {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: owner }, select: { notesKey: true } });
@@ -66,6 +67,19 @@ photosRouter.put("/:id", async (req, res) => {
 photosRouter.get("/", async (req, res) => {
   const photos = await prisma.photo.findMany({ where: { userId: userId(req), owner: { startsWith: "note:" } }, select: { id: true, owner: true, type: true, width: true, height: true, sealed: true } });
   res.json({ photos });
+});
+
+/**
+ * Which of these photos (the account's own) the store has lost the bytes of, and what each is in: a device that still
+ * has one sends it again (lib/photos). Photos the account hasn't (deleted, purged) aren't listed: there is nothing to put
+ * back.
+ */
+photosRouter.post("/check", async (req, res) => {
+  const { ids } = z.object({ ids: photoIds }).parse(req.body);
+  const owner = userId(req);
+  const photos = await prisma.photo.findMany({ where: { id: { in: ids }, userId: owner }, select: { id: true, owner: true } });
+  const kept = await Promise.all(photos.map((photo) => photoStore().has(photoKey(owner, photo.id))));
+  res.json({ missing: photos.filter((_, i) => !kept[i]) });
 });
 
 /** A photo's bytes, as sent (sealed ones the app opens). Never another account's; a photo never changes but by `replace`. */

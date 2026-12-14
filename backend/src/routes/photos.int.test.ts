@@ -22,6 +22,7 @@ const kept = new Map<string, Buffer>();
 const memory: PhotoStore = {
   put: async (key, bytes) => void kept.set(key, bytes),
   get: async (key) => kept.get(key) ?? null,
+  has: async (key) => kept.has(key),
   remove: async (key) => void kept.delete(key),
 };
 
@@ -61,6 +62,33 @@ async function user() {
 const PIXELS = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4]);
 const send = (call: Awaited<ReturnType<typeof user>>["call"], photoId: string, owner: string, extra = "") =>
   call("PUT", `/photos/${photoId}?owner=${owner}&type=image/webp&w=40&h=30${extra}`, PIXELS);
+
+describe("a photo the store lost", () => {
+  it("is listed by /photos/check, and sending it again puts it back", async () => {
+    const { call, id } = await user();
+    const note = (await call("POST", "/notes", { text: "" })).body.note;
+    const photoId = randomUUID();
+    const other = randomUUID();
+    expect((await send(call, photoId, `note:${note.id}`)).status).toBe(201);
+    expect((await call("POST", "/photos/check", { ids: [photoId, other] })).body).toEqual({ missing: [] });
+    // The host's disk wiped.
+    kept.delete(photoKey(id, photoId));
+    expect((await call("POST", "/photos/check", { ids: [photoId, other] })).body).toEqual({ missing: [{ id: photoId, owner: `note:${note.id}` }] });
+    expect((await send(call, photoId, `note:${note.id}`)).status).toBe(200);
+    expect(kept.get(photoKey(id, photoId))).toEqual(Buffer.from(PIXELS));
+    expect((await call("POST", "/photos/check", { ids: [photoId] })).body).toEqual({ missing: [] });
+  });
+
+  it("isn't another account's to check", async () => {
+    const a = await user();
+    const b = await user();
+    const note = (await a.call("POST", "/notes", { text: "" })).body.note;
+    const photoId = randomUUID();
+    await send(a.call, photoId, `note:${note.id}`);
+    kept.delete(photoKey(a.id, photoId));
+    expect((await b.call("POST", "/photos/check", { ids: [photoId] })).body).toEqual({ missing: [] });
+  });
+});
 
 describe("a photo sent", () => {
   it("is kept, sent back only to its account, and sending it again is no error", async () => {

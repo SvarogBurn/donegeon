@@ -20,6 +20,12 @@ import "@fontsource/atkinson-hyperlegible/latin-400.css";
 import "@fontsource/atkinson-hyperlegible/latin-700.css";
 import "@fontsource/opendyslexic/latin-400.css";
 import "@fontsource/opendyslexic/latin-700.css";
+// Times New Roman where the device has it (Windows, Macs); elsewhere Tinos, made to the same letter widths. Italic too,
+// as a serif's italic is its own letters.
+import "@fontsource/tinos/latin-400.css";
+import "@fontsource/tinos/latin-700.css";
+import "@fontsource/tinos/latin-400-italic.css";
+import "@fontsource/tinos/latin-700-italic.css";
 // index.css first: it declares the cascade-layer order that styles/nes.scss slots into.
 import "./index.css";
 import "./styles/nes.scss";

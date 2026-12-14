@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { OPENS_SEALED_HEADER, SEALED_PREFIX } from "../../../shared/constants.js";
+import { FONT_SIZES, TEXT_FONTS } from "../../../shared/enums.js";
 import { alreadyMade } from "../lib/clientId.js";
 import { needsRestore } from "../lib/deleted.js";
 import { HttpError, notFound } from "../lib/httpError.js";
@@ -24,12 +25,23 @@ const text = z.union([sealed(1_000_000), z.string().max(1_000_000)]);
 
 const SYNC_OVERLAP_MS = 10_000;
 
+// The note's own font (null: the one picked for notes). Never sealed, even in encrypted notes: it is only a look.
+const font = z.enum(TEXT_FONTS).nullable();
+// The note's text size (null: 12, the font's own), one of FONT_SIZES. Not sealed either.
+const fontSize = z
+  .number()
+  .int()
+  .refine((size) => (FONT_SIZES as readonly number[]).includes(size), "Not one of the sizes")
+  .nullable();
+
 const noteInput = z.object({
   // Made on the device for a note written offline; see lib/clientId.
   id: id.optional(),
   title: title.optional(),
   text: text.optional(),
   noteFolderId: id.nullable().optional(),
+  font: font.optional(),
+  fontSize: fontSize.optional(),
   /** The photos its text names (see claimPhotos). */
   photoIds: photoIds.optional(),
 });
@@ -37,6 +49,8 @@ const notePatch = z.object({
   title: title.optional(),
   text: text.optional(),
   noteFolderId: id.nullable().optional(),
+  font: font.optional(),
+  fontSize: fontSize.optional(),
   photoIds: photoIds.optional(),
 });
 const noteFolderInput = z.object({ name: name(60).optional(), color: color.optional(), parentId: id.nullable().optional() });
@@ -125,6 +139,8 @@ notesRouter.post("/", async (req, res) => {
       title: input.title ?? "",
       text: input.text ?? "",
       noteFolderId: input.noteFolderId ?? null,
+      font: input.font ?? null,
+      fontSize: input.fontSize ?? null,
       position: (first._min.position ?? 1) - 1,
       createdAt: req.clientTime,
     },

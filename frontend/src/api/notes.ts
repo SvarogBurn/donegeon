@@ -1,4 +1,4 @@
-import type { Note, NoteFolder } from "../types";
+import type { Note, NoteFolder, TextFont } from "../types";
 import type { When } from "../lib/clock";
 import { openNote, sealNote } from "../lib/noteCrypto";
 import { photoIdsIn } from "../lib/noteText";
@@ -10,6 +10,10 @@ export interface NoteChanges {
   text?: string;
   /** null = out of its folder, only under "All". */
   noteFolderId?: string | null;
+  /** null = back to the font picked for notes. */
+  font?: TextFont | null;
+  /** null = 12, the font's own size. */
+  fontSize?: number | null;
 }
 export interface NewNote extends NoteChanges {
   /** Made on the device (lib/offline/changes), so a note written offline has its id at once. */

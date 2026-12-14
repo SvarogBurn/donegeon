@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { fontFamily, wordSize } from "../lib/fonts";
 import { parseMarkup, type MarkupNode, type MarkupStyle } from "../lib/markup";
 
 const WRAP: Record<MarkupStyle, (children: ReactNode, key: number) => ReactNode> = {
@@ -13,9 +14,24 @@ const WRAP: Record<MarkupStyle, (children: ReactNode, key: number) => ReactNode>
   ),
 };
 
-const render = (nodes: MarkupNode[]): ReactNode => nodes.map((node, key) => (typeof node === "string" ? node : WRAP[node.style](render(node.children), key)));
+const render = (nodes: MarkupNode[]): ReactNode =>
+  nodes.map((node, key) =>
+    typeof node === "string" ? (
+      node
+    ) : node.style === "font" ? (
+      <span key={key} className="markup-font" data-font={node.font} style={{ fontFamily: fontFamily(node.font) }}>
+        {render(node.children)}
+      </span>
+    ) : node.style === "size" ? (
+      <span key={key} className="markup-size" data-size={node.size} style={{ fontSize: wordSize(node.size) }}>
+        {render(node.children)}
+      </span>
+    ) : (
+      WRAP[node.style](render(node.children), key)
+    ),
+  );
 
-/** A task's title with its markup shown: **bold**, *italic*, __underline__, ==highlight==, ~~crossed out~~ (see lib/markup). */
+/** A task's title with its markup shown: **bold**, *italic*, __underline__, ==highlight==, ~~crossed out~~, [words]{font}, [words]{size} (see lib/markup). */
 export function RichText({ text }: { text: string }) {
   return <>{render(parseMarkup(text))}</>;
 }
