@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { FeedbackBox } from "../components/Feedback/FeedbackBox";
@@ -25,6 +25,9 @@ import { useSantas } from "../hooks/santa";
 import { useOnline } from "../lib/offline/online";
 import { BIG_EVERY, BIG_KINDS, bigKindsIn, LEVEL_KINDS, type BigKind, type LevelKind } from "../lib/bigMoment";
 import { readStored } from "../lib/storage";
+import { setMusicOn, setTickedStyles, skipTrack } from "../lib/music";
+import { needsCredit, STYLES, TRACKS } from "../lib/musicTracks";
+import { useMusicOn, useNowPlaying, useTickedStyles, useUnlockedStyles } from "../hooks/useMusic";
 import { NeedsConnection } from "../components/NeedsConnection";
 import { NotesEncryption } from "../components/Notes/NotesLock";
 import { BACKGROUNDS, BAR_FILLS, BOX_FILLS, backgroundIn, barsIn, boxesIn } from "../lib/backgrounds";
@@ -224,8 +227,9 @@ function openSections(): string[] {
 }
 
 /** One part of the Settings box: its title a bar that drops its settings down, or folds them away. */
-function SettingsSection({ name, title, forceOpen = false, children }: { name: string; title: string; forceOpen?: boolean; children: ReactNode }) {
-  const [isOpen, setIsOpen] = useState(() => openSections().includes(name));
+function SettingsSection({ name, title, forceOpen = false, openFor, children }: { name: string; title: string; forceOpen?: boolean; openFor?: string; children: ReactNode }) {
+  // Open as last left, or when a link names something in it (`openFor`, the address's #).
+  const [isOpen, setIsOpen] = useState(() => openSections().includes(name) || (openFor !== undefined && window.location.hash === openFor));
   const shown = isOpen || forceOpen;
   return (
     // The first one has no line above it: the box's band is there.
@@ -387,7 +391,7 @@ export function SettingsBox() {
         <NotificationSettings />
       </SettingsSection>
       {/* The game around the tasks: the points, the character's health, and its news. */}
-      <SettingsSection name="gamification" title="Gamification">
+      <SettingsSection name="gamification" title="Gamification" openFor="#music">
       <label className="flex items-center gap-2 text-xs">
         <PixelCheckbox small checked={!user.pointsOff} onChange={(e) => update.mutate({ pointsOff: !e.target.checked })} data-points-system />
         Points
@@ -446,6 +450,7 @@ export function SettingsBox() {
         Sounds
       </label>
       <p className="text-xs text-stone-500">A small sound when you tick a task or press one you do again and again, and a bigger one with a big moment.</p>
+      <MusicSetting />
       <SwitchedAmount
         label="Big moments"
         value={profile.bigEvery === undefined ? BIG_EVERY : profile.bigEvery}
@@ -745,6 +750,85 @@ export function UserPage() {
       )}
       {saveLayout.error && <p className="text-center text-sm text-red-600">Couldn't save the layout: {saveLayout.error.message}</p>}
       {drop.error && <p className="text-center text-sm text-red-600">Couldn't copy the box: {drop.error.message}</p>}
+    </div>
+  );
+}
+
+/**
+ * Settings › Gamification: the background music, the same switch as the ♪ beside the bell, and the styles that play
+ * (those not yet unlocked greyed, with the level that brings them); kept on this device only (lib/music.ts). The
+ * character sheet's "New music" links here (#music), which opens the section and scrolls to it.
+ */
+function MusicSetting() {
+  const on = useMusicOn();
+  const ticked = useTickedStyles();
+  const unlocked = useUnlockedStyles();
+  const playing = useNowPlaying();
+  const { hash } = useLocation();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === "#music") ref.current?.scrollIntoView({ block: "center" });
+  }, [hash]);
+  return (
+    <div ref={ref} id="music" className="space-y-3" data-music-settings>
+      <label className="flex items-center gap-2 text-xs">
+        <PixelCheckbox small checked={on} onChange={(e) => setMusicOn(e.target.checked)} data-music />
+        Music
+      </label>
+      <p className="text-xs text-stone-500">
+        Background music while you work, from free recordings, each page playing what suits it first and Secret Santa its Christmas music. With no internet, a tune kept in the app plays. Only on this device; the music note beside the bell switches it too.
+      </p>
+      {on && playing && (
+        <p className="text-xs" data-now-playing={playing.id}>
+          Now playing: <b>{playing.title}</b>
+          {playing.artist && `, ${playing.artist}`}{" "}
+          <button type="button" className="underline" onClick={skipTrack} data-music-skip>
+            Next
+          </button>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="Music styles">
+        {STYLES.map((style) => {
+          const open = unlocked.includes(style.id);
+          return (
+            <label key={style.id} className={`flex items-center gap-2 text-xs ${open ? "" : "text-stone-400 dark:text-stone-500"}`} title={open ? undefined : `Unlocks at Lv ${style.level}`}>
+              <PixelCheckbox
+                small
+                checked={open && ticked.includes(style.id)}
+                disabled={!open}
+                onChange={(e) => setTickedStyles(e.target.checked ? [...ticked, style.id] : ticked.filter((s) => s !== style.id))}
+                data-music-style={style.id}
+              />
+              {style.name}
+              {!open && ` (Lv ${style.level})`}
+            </label>
+          );
+        })}
+      </div>
+      <p className="text-xs text-stone-500">Tick as many as you like and they take turns. A new style comes with a level up; with none ticked, 8-bit plays.</p>
+      <details className="text-xs" data-music-credits>
+        <summary className="cursor-pointer text-stone-500">Music credits</summary>
+        <ul className="mt-2 space-y-1">
+          {TRACKS.map((track) => (
+            <li key={track.id}>
+              <a href={track.page} target="_blank" rel="noreferrer" className="underline">
+                {track.title}
+              </a>
+              {track.artist && ` by ${track.artist}`},{" "}
+              {needsCredit(track) && track.licenseUrl ? (
+                <a href={track.licenseUrl} target="_blank" rel="noreferrer" className="underline">
+                  {track.license}
+                </a>
+              ) : track.license === "Public domain" ? (
+                "public domain"
+              ) : (
+                track.license
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-stone-500">All from Wikimedia Commons, played from there.</p>
+      </details>
     </div>
   );
 }

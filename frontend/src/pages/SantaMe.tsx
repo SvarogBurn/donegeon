@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router";
+import { MusicToggle } from "../components/Music/MusicToggle";
 import { ChristmasBackdrop, GiftTag, Garland, SnowField, StarIcon } from "../components/Santa/Christmas";
 import { TileFrame } from "../components/Tiles/TileFrame";
 import { useClaimSantaPage, useSantaPage, useSantaSaves, useSantas, useSeenWishlist, useWantToDraw } from "../hooks/santa";
@@ -23,8 +24,9 @@ export function SantaFrame({ children, wide = false }: { children: ReactNode; wi
       <main className={`mx-auto w-full space-y-4 px-4 pb-4 ${wide ? "max-w-3xl" : "max-w-md"}`} data-text="box">
         <Garland />
         {children}
-        <p className="santa-on-green text-center text-xs">
-          {user ? <Link className="underline" to="/news">Back to Donegeon</Link> : <>Secret Santa on <Link className="underline" to="/login">Donegeon</Link></>}
+        <p className="santa-on-green flex items-center justify-center gap-2 text-center text-xs">
+          <span>{user ? <Link className="underline" to="/news">Back to Donegeon</Link> : <>Secret Santa on <Link className="underline" to="/login">Donegeon</Link></>}</span>
+          <MusicToggle className="p-1" labelled />
         </p>
       </main>
       <SnowField />

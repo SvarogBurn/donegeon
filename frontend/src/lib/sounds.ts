@@ -15,8 +15,8 @@ const NOTES: Record<"tick" | "press" | "untick", number[]> = {
 
 let context: AudioContext | null = null;
 
-/** Made on the first sound, which comes from a click: browsers don't let a page start sound by itself. */
-function audio() {
+/** Made on the first sound, which comes from a click: browsers don't let a page start sound by itself. The music (lib/music.ts) plays through it too. */
+export function audio() {
   context ??= new AudioContext();
   if (context.state === "suspended") void context.resume();
   return context;

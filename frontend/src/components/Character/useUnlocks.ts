@@ -61,7 +61,7 @@ export function useCharacterProgress() {
  * The level, streaks and mail for the task bar's face, from the small count of tasks done per day rather than the
  * heavy stat rows (the deeds and the rest are the sheet's), and the exp knockouts took. Null until it is in.
  */
-function useBarProgress(): { progress: Progress; lost: number; exp: number } | null {
+export function useBarProgress(): { progress: Progress; lost: number; exp: number } | null {
   const days = useProgressDays();
   const mailSent = useFeedbackSent();
   const health = useHealth();

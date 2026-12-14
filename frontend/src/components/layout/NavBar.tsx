@@ -7,6 +7,7 @@ import { useAppLayout } from "../../lib/standalone";
 import { folderOfKey, folderOrder, moveItem, resolveTaskBar, type BarSide } from "../../lib/taskBar";
 import type { User } from "../../types";
 import { CharacterFace } from "../Character/CharacterFace";
+import { MusicToggle } from "../Music/MusicToggle";
 import { Bell } from "../Notifications/Bell";
 import { AppBars } from "./AppBars";
 import { barTab as tab, useNewFolderTab, useNumberKeys, usePublishedHeight } from "./barHooks";
@@ -170,6 +171,8 @@ function TaskBar({ user }: { user: User }) {
         // The clock with a teeny bell beside the time: a click opens the notifications (passed deadlines, each asking for a new date), on its side of the screen.
         content = (
           <span className="flex items-center text-sm">
+            {/* The background music's switch (lib/music.ts); none in Distraction free, where Settings still has it. */}
+            {!calm && <MusicToggle className="mr-1 px-1" />}
             <Bell side={side}>{(bell) => <Clock beforeTime={bell} />}</Bell>
           </span>
         );

@@ -5,6 +5,7 @@ import { usePoints } from "../../hooks/points";
 import { useBarTheme, useCalendarTab, useCalm, useNewsTab, useStatsTab, useTutorialRunning } from "../../hooks/useAuth";
 import type { User } from "../../types";
 import { CharacterFace } from "../Character/CharacterFace";
+import { MusicToggle } from "../Music/MusicToggle";
 import { Bell } from "../Notifications/Bell";
 import { QuickAdd } from "../QuickAdd";
 import { SiteSearch } from "../Search/SiteSearch";
@@ -160,6 +161,7 @@ export function AppBars({ user }: { user: User }) {
             </>
           )}
           {/* Notifications open below it: passed deadlines, each asking for a new date. */}
+          {!calm && <MusicToggle className="-my-1.5 px-1.5 py-2" />}
           <Bell inStrip onOpenChange={setIsBellOpen} />
           {/* The balance at the far right: the number, with "pts" underneath. None while the points system is off. */}
           {!user.pointsOff && points && (

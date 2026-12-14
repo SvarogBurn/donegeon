@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
+import { usePageMusic } from "./hooks/useMusic";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
 
@@ -83,6 +84,7 @@ function FolderPage() {
 
 export function App() {
   usePreloadPages();
+  usePageMusic();
   return (
     <Routes>
       <Route path="/login" element={<AuthPage key="login" mode="login" />} />

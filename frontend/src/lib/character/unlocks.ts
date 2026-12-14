@@ -1,5 +1,6 @@
 import { daysBetween } from "../../../../shared/dates";
 import { BODIES, BODY_BY_ID, bodyOf, choiceOf, DEFAULT_LOOK, type Look } from "./bodies";
+import { STYLES, type MusicStyle } from "../musicTracks";
 import { bridged } from "../stats";
 import type { Deeds } from "./deeds";
 
@@ -10,7 +11,8 @@ import type { Deeds } from "./deeds";
 // until then as a grey silhouette with no name; the human's ears, tails and horns with streaks and deadlines met.
 // Nothing is stored but what has been announced (Profile.seen): it is all worked out from what was done, so a changed
 // table recalculates everyone. Nothing is ever taken back: streaks count the longest one, whatever the saved look
-// wears stays allowed, and so does whatever the sheet has announced (a skill taken off, tasks deleted).
+// wears stays allowed, and so does whatever the sheet has announced (a skill taken off, tasks deleted). The background
+// music's styles come with levels too (8-bit from the start, lib/musicTracks.ts STYLES), announced the same way.
 
 /** What earns something: a level, the longest streak, deadlines met, mails to the devs, or a deed (deeds.ts). */
 export type Rule =
@@ -46,8 +48,9 @@ export interface Reward {
   name: string;
   /** Any one of them earns it. */
   rules: Rule[];
-  /** A body; else a choice of an option (on every body that has it, or only on `on`). */
+  /** A body; a style of music; else a choice of an option (on every body that has it, or only on `on`). */
   body?: string;
+  music?: MusicStyle;
   option?: string;
   choice?: string;
   on?: string;
@@ -143,6 +146,7 @@ export const REWARDS: Reward[] = [
   ...BY_SKILL.map(([option, choice], i): Reward => ({ id: `${option}:${choice}`, name: choiceName(option, choice), rules: [{ skill: i + 2 }], option, choice })),
   ...BODY_RULES.map(([body, rules]): Reward => ({ id: `body:${body}`, name: BODY_BY_ID.get(body)?.name ?? body, rules, body })),
   ...HUMAN_EXTRAS.map(([option, choice, rule]): Reward => ({ id: `human:${option}:${choice}`, name: choiceName(option, choice, "human"), rules: [rule], option, choice, on: "human" })),
+  ...STYLES.filter((style) => style.level > 1).map((style): Reward => ({ id: `music:${style.id}`, name: `${style.name} music`, rules: [{ level: style.level }], music: style.id })),
 ];
 
 const BODY_REWARDS = new Map(REWARDS.filter((r) => r.body).map((r) => [r.body!, r]));
@@ -271,6 +275,9 @@ export const shownLook = (look: Look, u: Omit<Unlocks, "saved">) => withoutLocke
 /** Every reward earned. */
 export const earnedRewards = (p: Progress) => REWARDS.filter((r) => isEarned(r, p));
 
+/** The styles of music unlocked beyond 8-bit: earned, or announced on the sheet (a level lost since takes none back). */
+export const unlockedMusic = (p: Progress, seen: readonly string[]): MusicStyle[] => REWARDS.filter((r) => r.music && (isEarned(r, p) || seen.includes(r.id))).map((r) => r.music!);
+
 /**
  * The next things to aim for, said short: what the next level with something brings, the next skill level's and the
  * next streak's. "Skirt at Lv 9", "Bow at Lv 6 in a skill (Cooking is Lv 4)", "Cat ears at a 3-day streak (2 / 3)".
@@ -297,6 +304,7 @@ export function nextGoals(p: Progress): string[] {
 
 /** The look with a reward on, to try it: its body, or its piece (on the human where the look's body hasn't got it). */
 export function tryOn(look: Look, reward: Reward): Look {
+  if (reward.music) return look;
   if (reward.body) return { ...look, body: reward.body };
   const has = (id: string) => BODY_BY_ID.get(id)?.options?.some((o) => o.id === reward.option && o.choices.some((c) => c.id === reward.choice));
   const body = reward.on ?? (has(look.body) ? look.body : "human");

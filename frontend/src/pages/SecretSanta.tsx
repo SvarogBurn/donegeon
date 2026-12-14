@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router";
+import { MusicToggle } from "../components/Music/MusicToggle";
 import { ChristmasBackdrop, Garland, SantaTitle, SnowField } from "../components/Santa/Christmas";
 import { useSantas, useStartSantaGroup } from "../hooks/santa";
 import { useMe } from "../hooks/useAuth";
@@ -79,6 +80,9 @@ export function SantaStartPage() {
               </Link>
             </p>
           )}
+          <p className="santa-on-green flex justify-center">
+            <MusicToggle className="p-1" labelled />
+          </p>
         </div>
       </main>
       <SnowField />

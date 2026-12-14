@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useOnline } from "../../lib/offline/online";
 import type { Profile } from "../../lib/character/profile";
 import { unseenOf } from "../../lib/character/titles";
@@ -15,7 +16,8 @@ export function Unlocked({ progress, profile, knockedOut = false, onTry, onSeen 
   const { rewards, titles, levelUp } = unseenOf(progress, profile.seen ?? []);
   if (rewards.length + titles.length === 0) return null;
   const bodies = rewards.filter((r) => r.body);
-  const pieces = rewards.filter((r) => !r.body);
+  const pieces = rewards.filter((r) => !r.body && !r.music);
+  const music = rewards.filter((r) => r.music);
   const count = rewards.length + titles.length;
 
   return (
@@ -48,6 +50,14 @@ export function Unlocked({ progress, profile, knockedOut = false, onTry, onSeen 
           ))}
         </ul>
       )}
+      {music.length > 0 && (
+        <p className="text-xs" data-unlocked-music>
+          New music: <b>{music.map((r) => r.name.replace(/ music$/, "")).join(", ")}</b>{" "}
+          <Link to="/user#music" className="text-stone-500 underline">
+            (tick it under Settings › Music)
+          </Link>
+        </p>
+      )}
       {titles.length > 0 && (
         <p className="text-xs" data-unlocked-titles>
           {titles.length === 1 ? "New title: " : "New titles: "}
@@ -56,7 +66,7 @@ export function Unlocked({ progress, profile, knockedOut = false, onTry, onSeen 
         </p>
       )}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-stone-500">{rewards.length > 0 && "Tap one to try it on."}</span>
+        <span className="text-xs text-stone-500">{bodies.length + pieces.length > 0 && "Tap one to try it on."}</span>
         <button
           type="button"
           className="nes-btn btn-small"

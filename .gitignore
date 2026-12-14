@@ -27,3 +27,6 @@ brandbook/
 .zprofile
 .zshrc
 .gitignore
+# AI-generated music, kept on this computer only (frontend/src/lib/music.ts loads it if it is there)
+frontend/src/lib/generatedMusic/
+local-music/

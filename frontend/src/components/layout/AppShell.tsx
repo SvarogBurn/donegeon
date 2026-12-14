@@ -21,6 +21,7 @@ import { PageSnow } from "../Winter/Winter";
 import { LearnHints } from "../Tutorial/Learn";
 import { Tutorial } from "../Tutorial/Tutorial";
 import { NavBar } from "./NavBar";
+import { MusicUnlocks } from "../Music/MusicUnlocks";
 
 /**
  * One of the account's fonts on the page: data-box-font / data-notes-font says which (none: the pixel font), and
@@ -150,6 +151,7 @@ export function AppShell() {
       <BreakReminder />
       <NotificationPlanner />
       <CardPublisher user={user} />
+      <MusicUnlocks user={user} />
     </>
   );
 }

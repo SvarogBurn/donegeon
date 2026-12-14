@@ -4,12 +4,14 @@
   "scripts": {
     "test": "vitest run",
     "test:int": "INT=1 vitest run",
+    "predev": "node scripts/migrate.mjs",
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/backend/src/index.js",
     "typecheck": "tsc --noEmit",
     "migrate": "prisma migrate dev",
     "migrate:deploy": "node scripts/migrate.mjs",
+    "santa:pairs": "node scripts/santa-pairs.mjs",
     "studio": "prisma studio",
     "lint": "oxlint src"
   },

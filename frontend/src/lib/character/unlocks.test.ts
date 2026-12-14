@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BODIES, BODY_BY_ID, DEFAULT_LOOK, type Look } from "./bodies";
 import { defaultTitle, earnedTitles, shownTitle, TITLES, unseenOf } from "./titles";
-import { bodyLock, choiceLock, daysProgress, earnedRewards, lockedIn, nextGoals, REWARDS, shownLook, tryOn, withoutLocked, type Progress, type Unlocks } from "./unlocks";
+import { STYLE_IDS } from "../musicTracks";
+import { bodyLock, choiceLock, daysProgress, earnedRewards, lockedIn, nextGoals, REWARDS, shownLook, tryOn, unlockedMusic, withoutLocked, type Progress, type Unlocks } from "./unlocks";
 
 const start: Progress = { level: 1, longest: 0, current: 0, onTime: 0, mail: 0, returned: false, skills: [], presses: 0, frogs: 0, earlyDays: 0, onTimeRun: 0, busiestDay: 0, steady: false };
 const at = (p: Partial<Progress>): Progress => ({ ...start, ...p });
@@ -11,7 +12,8 @@ const skilled = (level: number) => [{ key: "list:a", name: "Cooking", level }];
 describe("the rewards", () => {
   it("each name a body, or a choice some body has (only the human, for the human's own)", () => {
     for (const reward of REWARDS) {
-      if (reward.body) expect(BODY_BY_ID.has(reward.body), reward.id).toBe(true);
+      if (reward.music) expect(STYLE_IDS, reward.id).toContain(reward.music);
+      else if (reward.body) expect(BODY_BY_ID.has(reward.body), reward.id).toBe(true);
       else {
         const bodies = reward.on ? [BODY_BY_ID.get(reward.on)!] : BODIES;
         const has = bodies.some((b) => b.options?.some((o) => o.id === reward.option && o.choices.some((c) => c.id === reward.choice)));
@@ -51,6 +53,15 @@ describe("the rewards", () => {
     expect(earnedRewards(at({ skills: [...skilled(1), { key: "tag:b", name: "Gym", level: 3 }] })).map((r) => r.id)).toEqual(["held:pencil", "held:laptop"]);
     expect(choiceLock(unlocks({ level: 40, skills: skilled(5) }), "wolf", "held", "bow")?.id).toBe("held:bow");
     expect(choiceLock(unlocks({ skills: skilled(6) }), "wolf", "held", "bow")).toBeNull();
+  });
+
+  it("unlock a style of music at Lv 3, 5, 7, 9 and 11, and keep one the sheet announced", () => {
+    expect(unlockedMusic(at({ level: 2 }), [])).toEqual([]);
+    expect(unlockedMusic(at({ level: 5 }), [])).toEqual(["classical", "jazz"]);
+    expect(unlockedMusic(at({ level: 11 }), [])).toEqual(["classical", "jazz", "tango", "lofi", "waltz"]);
+    expect(unlockedMusic(at({ level: 4 }), ["music:jazz"])).toEqual(["classical", "jazz"]);
+    const look = { ...DEFAULT_LOOK, body: "wolf" };
+    expect(tryOn(look, REWARDS.find((r) => r.id === "music:tango")!)).toBe(look);
   });
 
   it("never take back what more progress has earned", () => {
@@ -157,7 +168,7 @@ describe("daysProgress", () => {
 
 describe("next goals", () => {
   it("name the next level's piece and the next streak's, with how far the streak is, and never a body", () => {
-    expect(nextGoals(at({ level: 4, current: 2, longest: 2 }))).toEqual(["Round glasses at Lv 5", "Pencil at Lv 2 in a skill (pick one under Skills)", "Cat ears at a 3-day streak (2 / 3)"]);
+    expect(nextGoals(at({ level: 4, current: 2, longest: 2 }))).toEqual(["Round glasses, Jazz music at Lv 5", "Pencil at Lv 2 in a skill (pick one under Skills)", "Cat ears at a 3-day streak (2 / 3)"]);
     expect(nextGoals(at({ level: 4, skills: skilled(5) }))[1]).toBe("Bow at Lv 6 in a skill (Cooking is Lv 5)");
     // Never a body: only the puppy's ears and tail are named at 14 days.
     expect(nextGoals(at({ level: 4, current: 9, longest: 9 }))[2]).toBe("Puppy ears, Puppy tail at a 14-day streak (9 / 14)");
@@ -194,7 +205,7 @@ describe("unseenOf", () => {
   it("names what was earned and not yet seen, never the starting title, and says when a level brought it", () => {
     expect(unseenOf(start, [])).toEqual({ rewards: [], titles: [], levelUp: false });
     const lv3 = unseenOf(at({ level: 3 }), []);
-    expect(lv3.rewards.map((r) => r.id)).toEqual(["cane:metal", "top:shirt"]);
+    expect(lv3.rewards.map((r) => r.id)).toEqual(["cane:metal", "top:shirt", "music:classical"]);
     expect(lv3.titles.map((t) => t.name)).toEqual(["Wanderer"]);
     expect(lv3.levelUp).toBe(true);
     const seen = [...lv3.rewards.map((r) => r.id), ...lv3.titles.map((t) => t.id)];

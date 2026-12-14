@@ -12,23 +12,17 @@ First time only:
 cp backend/.env.example backend/.env
 (cd backend && npm install)
 (cd frontend && npm install)
+docker compose up -d                      # Postgres on localhost:5432; it then starts with Docker by itself
 ```
 
-Every time, from the repo root:
-
-```sh
-docker compose up -d                      # Postgres on localhost:5432
-(cd backend && npx prisma migrate dev)    # applies any new migrations
-```
-
-Then in two terminals:
+Every time, in two terminals:
 
 ```sh
 cd backend && npm run dev     # API on http://localhost:3001
 cd frontend && npm run dev    # app on http://localhost:5173
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. The backend's `npm run dev` applies any new migrations before it starts (`prisma migrate deploy`, which never resets the database). If Postgres isn't up yet, the server applies them as soon as it answers.
 
 ## Useful commands
 
@@ -36,6 +30,7 @@ Open http://localhost:5173.
 |---|---|---|
 | `backend/` | `npm test` | unit tests |
 | `backend/` | `npm run typecheck` | type check |
+| `backend/` | `npm run migrate` | make a new migration after changing `schema.prisma` |
 | `backend/` | `npm run studio` | browse the database in a browser |
 | `frontend/` | `npm run build` | type check + production build |
 | repo root | `docker compose down` | stop Postgres (data is kept) |
