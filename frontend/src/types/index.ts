@@ -23,6 +23,8 @@ export interface User {
   pointsCap: number | null;
   /** The points system switched off: nothing earned or spent, and no points shown. Missing in an account kept on the device from before (= on). */
   pointsOff?: boolean;
+  /** Main tasks finished more than DONE_KEPT_DAYS ago are deleted, kept in the stats as records; on unless switched off. */
+  deleteOldDone?: boolean;
   /** The character's health switched off: no hearts, and nothing missed costs any. Missing in an account kept on the device from before (= on). */
   healthOff?: boolean;
   /** The streak freeze switched off: a day with nothing done breaks the streak instead of costing a level. Missing in an account kept on the device from before (= on). */
@@ -330,6 +332,8 @@ export type StatRow = Pick<
   pressRatings?: (number | null)[];
   /** The ticks of rounds gone by, taken off a persistent task's subtask by the next round: still done. */
   roundTicks?: { day: string; at: string }[];
+  /** What is left of a task finished more than DONE_KEPT_DAYS ago: counted as it was, with no title or page. */
+  archived?: true;
 };
 
 export interface CountdownRow extends Pace {

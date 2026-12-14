@@ -54,7 +54,7 @@ export function Unlocked({ progress, profile, knockedOut = false, onTry, onSeen 
         <p className="text-xs" data-unlocked-music>
           New music: <b>{music.map((r) => r.name.replace(/ music$/, "")).join(", ")}</b>{" "}
           <Link to="/user#music" className="text-stone-500 underline">
-            (tick it under Settings › Music)
+            (tick it under Settings › Theme and design)
           </Link>
         </p>
       )}

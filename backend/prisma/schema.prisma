@@ -103,6 +103,8 @@ model User {
   pointsCap       Int?
   // The points system switched off: nothing is booked, refused or taken back, and the app shows no points. The balance waits as it was.
   pointsOff       Boolean       @default(false)
+  // A main task finished more than DONE_KEPT_DAYS ago is swapped, subtasks and all, for DoneRecords (src/lib/archive.ts).
+  deleteOldDone   Boolean       @default(true)
   // The character's health switched off: nothing missed costs any (no Hit is written), and the app shows no hearts.
   healthOff       Boolean       @default(false)
   // The day health was last switched back on: what was missed before it costs nothing. null = never switched off.
@@ -181,6 +183,7 @@ model User {
   pushSubscriptions      PushSubscription[]
   scheduledNotifications ScheduledNotification[]
   hits                   Hit[]
+  doneRecords            DoneRecord[]
   friendshipsA           Friendship[]            @relation("FriendshipA")
   friendshipsB           Friendship[]            @relation("FriendshipB")
   blocks                 Block[]                 @relation("Blocks")
@@ -295,6 +298,8 @@ model Task {
   @@index([parentId])
   @@index([listId])
   @@index([deletedAt])
+  // The archive's look for main tasks finished long ago (src/lib/archive.ts).
+  @@index([completedOn])
 }
 
 model List {
@@ -313,11 +318,41 @@ model List {
   deletedAt     DateTime?
   createdAt     DateTime  @default(now())
 
-  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tasks Task[]
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+  doneRecords DoneRecord[]
 
   @@index([userId])
   @@index([deletedAt])
+}
+
+/// What is left of a task (at any depth) whose main task was finished more than DONE_KEPT_DAYS ago: StatRow's columns
+/// and nothing more, no title, note or presses, so the stats, streaks, skills and level stay exact after the task
+/// itself is gone. Written by src/lib/archive.ts; read with the live tasks by statRows and progressDays.
+model DoneRecord {
+  // The task's own id, and its parent's: the tree keeps its shape (what a subtask inherits, the deadline paces).
+  id           String        @id
+  userId       String
+  parentId     String?
+  // The MAIN task's list, on every record of its tree (a Task's listId is on the main task only): purging the list
+  // takes the records too, as it takes the tasks. Null: a task that lived only in Today.
+  listId       String?
+  startDate    String?
+  deadlineDate String?
+  deadlineType DeadlineType?
+  // Null: closed by its finished main task, never ticked itself.
+  completedOn  String?
+  completedAt  DateTime?
+  createdAt    DateTime
+  // Its own goals and tags (ids; one deleted since is left in, matching nothing).
+  goalIds      String[]
+  tagIds       String[]
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  list List? @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([listId])
 }
 
 // A tab of the user's own in the task bar: a page of views. Removing it removes nothing else.

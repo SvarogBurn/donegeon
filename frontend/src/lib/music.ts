@@ -2,8 +2,9 @@
 // ticked of those their level has unlocked (8-bit from the start), each page playing the tracks that suit it first.
 // With no connection, or a stream that won't come, the tune kept in the app plays (public/music), and the generated
 // jazz band's tunes where they are on this computer (lib/generatedMusic: left out of Git, being AI-made, so a fresh
-// clone and the deploy have none). Off until switched on (the ♪ in the task bar, or Settings › Gamification), and kept
-// per device. Nothing here may get in the way of the app: anything a browser refuses just stays silent.
+// clone and the deploy have none). Off until switched on (the ♪ in the task bar, or Settings › Theme and design), and
+// kept per device. Nothing here may get in the way of the app: anything a browser refuses just stays silent, and
+// starts at the next click or key (browsers, iPhones most of all, let sound start only from one).
 
 import { DEFAULT_STYLES, STYLE_IDS, TRACKS, type MusicStyle, type StreamTrack, type TrackStyle } from "./musicTracks";
 import { audio } from "./sounds";
@@ -25,6 +26,8 @@ export interface Playable {
   id: string;
   styles: readonly TrackStyle[];
   mood: MusicTheme;
+  /** Sung by a choir: plays only when "Choirs" is ticked. */
+  choral?: boolean;
 }
 
 /** The styles that play: those ticked that are unlocked; with none of them, 8-bit. */
@@ -37,11 +40,15 @@ export function playingStyles(ticked: readonly MusicStyle[], unlocked: readonly 
 /** A page plays only its own tracks when it has at least this many in the styles playing; with fewer, all of them, so it isn't one track over and over. */
 export const OWN_ENOUGH = 3;
 
-/** What may play on a page: Christmas music on Secret Santa's; elsewhere the tracks of the styles playing, the page's own first (OWN_ENOUGH). */
-export function poolFor<T extends Playable>(theme: MusicTheme, items: readonly T[], styles: readonly MusicStyle[]): T[] {
-  if (theme === "santa") return items.filter((item) => item.styles.includes("christmas"));
+/**
+ * What may play on a page: Christmas music on Secret Santa's; elsewhere the tracks of the styles playing, the page's
+ * own first (OWN_ENOUGH). Choirs only when `choral` (ticked in Settings).
+ */
+export function poolFor<T extends Playable>(theme: MusicTheme, items: readonly T[], styles: readonly MusicStyle[], choral = false): T[] {
+  const allowed = choral ? items : items.filter((item) => !item.choral);
+  if (theme === "santa") return allowed.filter((item) => item.styles.includes("christmas"));
   const wanted = new Set<TrackStyle>(styles);
-  const ticked = items.filter((item) => item.styles.some((style) => wanted.has(style)));
+  const ticked = allowed.filter((item) => item.styles.some((style) => wanted.has(style)));
   const own = ticked.filter((item) => item.mood === theme);
   return own.length >= OWN_ENOUGH ? own : ticked;
 }
@@ -108,7 +115,7 @@ interface Item extends Playable {
 let everything: Item[] | null = null;
 function items(): Item[] {
   everything ??= [
-    ...TRACKS.map((track): Item => ({ id: track.id, title: track.title, artist: track.artist, styles: track.styles, mood: track.mood, offline: Boolean(track.offline), track })),
+    ...TRACKS.map((track): Item => ({ id: track.id, title: track.title, artist: track.artist, styles: track.styles, mood: track.mood, choral: track.choral, offline: Boolean(track.offline), track })),
     ...(band?.tunes ?? []).map((tune): Item => ({ id: tune.id, title: tune.title, styles: tune.styles, mood: tune.mood, offline: true, tune })),
   ];
   return everything;
@@ -124,6 +131,8 @@ const PAUSE_FADE = 0.3;
 const STALL_MS = 8000;
 /** The band: how far ahead notes are put on the audio clock, how often that is topped up, and how many times round a tune plays. */
 const AHEAD = 0.2;
+/** In a hidden tab (playing in the background) the browser runs timers about once a second: the notes go further ahead. */
+const AHEAD_HIDDEN = 1.5;
 const TICK_MS = 40;
 const ROUNDS = 2;
 /** The device's own copy of the tune kept in the app, for playing with no connection. */
@@ -134,6 +143,8 @@ interface Player {
   pause(): void;
   resume(): void;
   stop(): void;
+  /** Plays again if it should be playing but isn't (the browser refused, or paused it): called from a click or key, or on coming back. */
+  kick(): void;
 }
 
 interface Current {
@@ -145,16 +156,21 @@ interface Current {
 const ON_KEY = "donegeon.music";
 const STYLES_KEY = "donegeon.music.styles";
 const UNLOCKED_KEY = "donegeon.music.unlocked";
-let on: boolean | null = null;
+const CHORAL_KEY = "donegeon.music.choral";
+const BACKGROUND_KEY = "donegeon.music.background";
 let ticked: readonly MusicStyle[] | null = null;
 let unlocked: readonly MusicStyle[] | null = null;
 let theme: MusicTheme | null = null;
 let current: Current | null = null;
-/** Tracks that failed to play, left out until the connection comes back. */
+/** The page the last track was picked for: a track picked on another page gives way to this one's own. */
+let pickedFor: MusicTheme | null = null;
+/** Tracks that failed to play, left out until the connection comes back or the music is switched on again. */
 const failed = new Set<string>();
 const recent: string[] = [];
 const listeners = new Set<() => void>();
 let wired = false;
+/** A click or key has come: sound may start. */
+let gestured = false;
 
 const notify = () => listeners.forEach((listener) => listener());
 
@@ -164,19 +180,43 @@ export function onMusicChange(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-/** Whether the music is switched on, on this device. */
-export function musicOn(): boolean {
-  on ??= readStored(ON_KEY) === "on";
-  return on;
+/** A yes or no kept on this device ("on", or nothing); changing it tells the listeners and the music. */
+function storedFlag(key: string) {
+  let value: boolean | null = null;
+  return {
+    get: (): boolean => (value ??= readStored(key) === "on"),
+    set(next: boolean) {
+      value = next;
+      writeStored(key, next ? "on" : null);
+      notify();
+      sync();
+    },
+  };
 }
 
-/** Switches the music on or off, here and for next time; switched on by a click, it starts at once. */
+const onFlag = storedFlag(ON_KEY);
+const choralFlag = storedFlag(CHORAL_KEY);
+const backgroundFlag = storedFlag(BACKGROUND_KEY);
+
+/** Whether the music is switched on, on this device. */
+export const musicOn = onFlag.get;
+
+/** Switches the music on or off, here and for next time; switched on by a click, it starts at once, with every track tried again. */
 export function setMusicOn(value: boolean) {
-  on = value;
-  writeStored(ON_KEY, value ? "on" : null);
-  notify();
-  sync();
+  if (value) {
+    failed.clear();
+    gestured = true;
+  }
+  onFlag.set(value);
 }
+
+/** Whether tracks sung by a choir may play (Settings: "Choirs"); off until ticked. */
+export const choralOn = choralFlag.get;
+export const setChoralOn = choralFlag.set;
+
+/** Whether the music plays on while the app is out of sight (another tab, window, desktop or app); off until ticked. */
+export const backgroundOn = backgroundFlag.get;
+export const setBackgroundOn = backgroundFlag.set;
 
 /** A list of styles as kept: the known ones, in the usual order. */
 function stylesFrom(text: string | null): MusicStyle[] | null {
@@ -242,34 +282,69 @@ export function skipTrack() {
 }
 
 /** Whether the page may make a sound yet: browsers keep it silent until the first click or key. */
-const activated = () => typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive === true;
+const activated = () => gestured || (typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive === true);
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
+const visible = () => document.visibilityState === "visible";
 
-/** The page listens once for what changes whether, or what, music can play: being hidden or shown, the connection, and the first click. */
+/** Whether the music should be sounding now, as far as the page goes: in sight, or allowed to play in the background. */
+const audible = () => visible() || backgroundOn();
+
+/**
+ * At every click or key, while it is still the browser's own event: the one moment a browser (an iPhone's above all)
+ * lets sound start or come back. Wakes the audio, starts what should play, and plays again what was refused.
+ */
+function unlock() {
+  gestured = true;
+  if (!musicOn() || theme === null) return;
+  try {
+    audio();
+  } catch {
+    // No audio here.
+  }
+  sync();
+  current?.player.kick();
+}
+
+/** Back in sight (shown again, the page restored, the window focused): carries on; what the browser won't allow yet waits for the next click. */
+function cameBack() {
+  sync();
+  if (current && !current.paused && audible()) {
+    try {
+      audio();
+    } catch {
+      // No audio here.
+    }
+    current.player.kick();
+  }
+}
+
+/** The page listens once for what changes whether, or what, music can play: being hidden or shown, the connection, and clicks and keys. */
 function wire() {
   if (wired || typeof document === "undefined") return;
   wired = true;
-  document.addEventListener("visibilitychange", sync);
+  document.addEventListener("visibilitychange", cameBack);
+  window.addEventListener("pageshow", cameBack);
+  window.addEventListener("focus", cameBack);
   window.addEventListener("offline", sync);
   window.addEventListener("online", () => {
     failed.clear();
     sync();
   });
-  const first = () => {
-    if (!activated()) return;
-    for (const type of ["pointerdown", "keydown"]) window.removeEventListener(type, later, true);
-    sync();
-  };
-  // Checked just after the event, once the browser counts it as activation.
-  const later = () => void setTimeout(first, 0);
-  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, later, true);
+  // The events browsers count as the user's: a touch counts when it lifts, a mouse when it presses.
+  for (const type of ["pointerup", "touchend", "click", "keydown"]) window.addEventListener(type, unlock, true);
 }
 
 /** What may play on a page now: with no connection only what is kept here, and never what failed; with nothing left, the tune kept in the app. */
 function poolNow(page: MusicTheme): Item[] {
   const usable = items().filter((item) => !failed.has(item.id) && (item.offline || online()));
-  const pool = poolFor(page, usable, playingStyles(tickedStyles(), unlockedStyles()));
+  const pool = poolFor(page, usable, playingStyles(tickedStyles(), unlockedStyles()), choralOn());
   return pool.length > 0 ? pool : usable.filter((item) => item.track?.offline);
+}
+
+/** Whether what plays may go on, on `page`: it may play there, and it is the page's own, or was picked there, or the page has none of its own. */
+function keeps(item: Item, page: MusicTheme, pool: readonly Item[]) {
+  if (!pool.some((other) => other.id === item.id)) return false;
+  return pickedFor === page || item.mood === page || !pool.some((other) => other.mood === page);
 }
 
 /** Starts, pauses, changes or stops what plays, from the switch, the page, the styles, the tab being in sight, the connection, and activation. */
@@ -282,7 +357,7 @@ function sync() {
   }
   loadBand();
   keepOffline();
-  if (!activated() || document.visibilityState !== "visible") {
+  if (!activated() || !audible()) {
     if (current && !current.paused) {
       current.player.pause();
       current.paused = true;
@@ -290,7 +365,8 @@ function sync() {
     return publish();
   }
   const still = current;
-  if (still && poolNow(page).some((item) => item.id === still.item.id)) {
+  if (still && keeps(still.item, page, poolNow(page))) {
+    pickedFor = page;
     if (still.paused) {
       still.player.resume();
       still.paused = false;
@@ -307,9 +383,12 @@ function end() {
   current = null;
 }
 
-/** Starts the next track for a page; when it ends, or fails, the one after. */
+/** Starts the next track for a page (on coming to the page, one of its own if it has any); when it ends, or fails, the one after. */
 function next(page: MusicTheme) {
-  const item = pickNext(poolNow(page), recent);
+  const pool = poolNow(page);
+  const own = pool.filter((item) => item.mood === page);
+  const item = pickNext(pickedFor !== page && own.length > 0 ? own : pool, recent);
+  pickedFor = page;
   if (!item) return;
   recent.push(item.id);
   if (recent.length > 30) recent.shift();
@@ -389,15 +468,6 @@ function keepOffline() {
   for (const track of TRACKS) if (track.offline) void keptUrl(track.sources[0].src);
 }
 
-/** Calls `then` at the next click or key: a browser that refused to play waits for one. */
-function atNextClick(then: () => void) {
-  const once = () => {
-    for (const type of ["pointerdown", "keydown"]) window.removeEventListener(type, once, true);
-    then();
-  };
-  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, once, true);
-}
-
 /** Plays a recording through the page's audio, so its loudness can be set and faded (an <audio>'s own volume can't be, on iPhones). */
 function playStream(track: StreamTrack, onEnd: () => void, onFail: () => void): Player {
   const ctx = audio();
@@ -412,21 +482,26 @@ function playStream(track: StreamTrack, onEnd: () => void, onFail: () => void): 
   let index = 0;
   let paused = false;
   let stopped = false;
+  /** It has played: a stall after that is the connection's, not the track's. */
+  let started = false;
   let stall: ReturnType<typeof setTimeout> | undefined;
 
   const quiet = () => clearTimeout(stall);
+  // Only while it could be heard: with the audio asleep (the app away, no click yet) nothing comes, and that's no fault of the track's.
   const watch = () => {
     quiet();
-    if (!paused && !stopped) stall = setTimeout(() => finish(onFail), STALL_MS);
+    if (paused || stopped || ctx.state !== "running" || !audible()) return;
+    stall = setTimeout(() => finish(started ? onEnd : onFail), STALL_MS);
   };
   const finish = (then: () => void) => {
     if (stopped) return;
     stop();
     then();
   };
+  // Refused (no click yet, or the app was away): it waits for the next click or key, which kicks it.
   const play = () => {
     element.play().catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === "NotAllowedError") atNextClick(() => !paused && !stopped && play());
+      if (error instanceof DOMException && error.name === "NotAllowedError") quiet();
     });
   };
   const load = async () => {
@@ -447,6 +522,7 @@ function playStream(track: StreamTrack, onEnd: () => void, onFail: () => void): 
   element.addEventListener("waiting", watch);
   element.addEventListener("stalled", watch);
   element.addEventListener("playing", () => {
+    started = true;
     quiet();
     if (!paused && !stopped) ramp(fader.gain, level, FADE);
   });
@@ -482,6 +558,11 @@ function playStream(track: StreamTrack, onEnd: () => void, onFail: () => void): 
       play();
       watch();
     },
+    kick() {
+      if (paused || stopped || !element.getAttribute("src") || !element.paused) return;
+      play();
+      watch();
+    },
     stop,
   };
 }
@@ -513,7 +594,8 @@ function playTune(player: Band, tune: BandTune, onEnd: () => void): Player {
   const top = () => {
     // Hidden for a while, the clock ran on without us: carry on from now instead of rushing to catch up.
     if (begun + player.stepTime(song, step) < ctx.currentTime - 0.2) begun = ctx.currentTime + 0.05 - player.stepTime(song, step);
-    while (begun + player.stepTime(song, step) < ctx.currentTime + AHEAD) {
+    const ahead = visible() ? AHEAD : AHEAD_HIDDEN;
+    while (begun + player.stepTime(song, step) < ctx.currentTime + ahead) {
       player.playStep(ctx, fader, song, ready, step, begun);
       if (++step < ready.steps) continue;
       step = 0;
@@ -550,7 +632,7 @@ function playTune(player: Band, tune: BandTune, onEnd: () => void): Player {
     } catch {
       // Already gone.
     }
-    setTimeout(() => fader.disconnect(), (FADE + AHEAD + 0.5) * 1000);
+    setTimeout(() => fader.disconnect(), (FADE + AHEAD_HIDDEN + 0.5) * 1000);
   }
 
   run();
@@ -565,6 +647,8 @@ function playTune(player: Band, tune: BandTune, onEnd: () => void): Player {
       ramp(fader.gain, BAND_LEVEL, FADE);
       run();
     },
+    // Made on the audio clock: it sounds again as soon as the audio wakes (audio(), from the click).
+    kick() {},
     stop,
   };
 }

@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma.js";
 import { userId } from "../middleware/requireAuth.js";
 import { id, name } from "../schemas/common.js";
 import { ownGoal } from "../services/ownership.js";
+import { assertRoom } from "../services/limits.js";
 
 const goalInput = z.object({
   name: name(200),
@@ -29,6 +30,7 @@ goalsRouter.post("/", async (req, res) => {
   const owner = userId(req);
   const made = input.id && alreadyMade(await prisma.goal.findUnique({ where: { id: input.id } }), owner);
   if (made) return void res.json({ goal: made });
+  await assertRoom(owner, "goal");
   const goal = await prisma.goal.create({
     data: { id: input.id, userId: owner, name: input.name, description: input.description || null, createdAt: req.clientTime },
   });

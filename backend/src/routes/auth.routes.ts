@@ -35,6 +35,7 @@ const publicUser = (user: User) => ({
   tutorialSeen: user.tutorialSeen,
   pointsCap: user.pointsCap,
   pointsOff: user.pointsOff,
+  deleteOldDone: user.deleteOldDone,
   healthOff: user.healthOff,
   freezeOff: user.freezeOff,
   restDays: restRanges(user.restDays),

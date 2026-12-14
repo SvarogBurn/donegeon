@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { FEEDBACK_PER_DAY } from "../../../shared/constants.js";
 import { FEEDBACK_KINDS } from "../../../shared/enums.js";
 import { isDev } from "../lib/devs.js";
 import { HttpError } from "../lib/httpError.js";
@@ -14,9 +15,13 @@ const feedback = z.object({
 
 export const feedbackRouter = Router();
 
-// The suggestion box on the user's page: kept, and shown only to the developers.
+// The suggestion box on the user's page: kept, and shown only to the developers. FEEDBACK_PER_DAY in any 24 hours, as
+// each letter is 1 exp.
 feedbackRouter.post("/", async (req, res) => {
-  await prisma.feedback.create({ data: { ...feedback.parse(req.body), userId: userId(req) } });
+  const letter = feedback.parse(req.body);
+  const sent = await prisma.feedback.count({ where: { userId: userId(req), createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) } } });
+  if (sent >= FEEDBACK_PER_DAY) throw new HttpError(409, `You can send ${FEEDBACK_PER_DAY} letters a day. Thank you for all of them! Try again tomorrow.`);
+  await prisma.feedback.create({ data: { ...letter, userId: userId(req) } });
   res.status(204).end();
 });
 

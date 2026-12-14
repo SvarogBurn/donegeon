@@ -3,7 +3,9 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
-import { RESTORABLE_MS } from "../../../shared/constants.js";
+import { LIMITS, RESTORABLE_MS } from "../../../shared/constants.js";
+import { addDays } from "../../../shared/dates.js";
+import { archiveDone } from "../lib/archive.js";
 import { prisma } from "../lib/prisma.js";
 import { closeSessions } from "../lib/sessions.js";
 
@@ -432,5 +434,107 @@ describe("health", () => {
     // Taken back after the day: it stays.
     const after = (await call("PATCH", "/auth/me", { restDays: [] }, "2026-11-04")).body.user;
     expect(after.restDays).toEqual([{ from: "2026-11-02", to: "2026-11-02" }]);
+  });
+});
+
+describe("finished tasks swapped for records after DONE_KEPT_DAYS", () => {
+  const now = Date.parse(`${TODAY}T12:00:00Z`);
+  const longAgo = addDays(TODAY, -100);
+  const lately = addDays(TODAY, -10);
+
+  /** A main task with a subtask carrying a goal and a deadline, both ticked on `day`. */
+  async function finishedTree(call: Awaited<ReturnType<typeof user>>["call"], listId: string, day: string) {
+    const goal = (await call("POST", "/goals", { name: `Goal ${day}` })).body.goal;
+    const main = (await call("POST", "/tasks", { title: "Main", listId })).body.task;
+    const sub = (await call("POST", "/tasks", { title: "Sub", parentId: main.id, goalIds: [goal.id], deadlineDate: day, deadlineType: "hard" })).body.task;
+    await call("PATCH", `/tasks/${sub.id}/toggle`, { done: true }, day);
+    await call("PATCH", `/tasks/${main.id}/toggle`, { done: true }, day);
+    return { main, sub, goal };
+  }
+
+  /** What the stats count with, the title and the archived mark aside, by id. */
+  const statsOf = async (call: Awaited<ReturnType<typeof user>>["call"]) =>
+    new Map(
+      ((await call("GET", "/tasks/stats")).body.tasks as Record<string, unknown>[]).map(({ title: _, archived: __, completedAt, createdAt, ...row }) => [
+        row.id,
+        { ...row, completedAt: completedAt && new Date(completedAt as string).toISOString(), createdAt: new Date(createdAt as string).toISOString() },
+      ]),
+    );
+
+  it("keeps the stats and the level exact, removes the tasks, and leaves those finished lately", async () => {
+    const { call, listId } = await user();
+    const old = await finishedTree(call, listId, longAgo);
+    const recent = await finishedTree(call, listId, lately);
+    const statsBefore = await statsOf(call);
+    const progressBefore = (await call("GET", "/tasks/progress")).body.days;
+
+    expect(await archiveDone(now, (await prisma.task.findUniqueOrThrow({ where: { id: old.main.id } })).userId)).toBe(1);
+
+    expect(await prisma.task.findUnique({ where: { id: old.main.id } })).toBeNull();
+    expect(await prisma.task.findUnique({ where: { id: old.sub.id } })).toBeNull();
+    expect(await prisma.task.findUnique({ where: { id: recent.main.id } })).not.toBeNull();
+    expect(await statsOf(call)).toEqual(statsBefore);
+    expect((await call("GET", "/tasks/progress")).body.days).toEqual(progressBefore);
+    const rows = (await call("GET", "/tasks/stats")).body.tasks as { id: string; title: string; archived?: true; goalIds: string[] }[];
+    expect(rows.find((row) => row.id === old.sub.id)).toMatchObject({ title: "", archived: true, goalIds: [old.goal.id] });
+    expect(rows.find((row) => row.id === recent.sub.id)?.archived).toBeUndefined();
+  });
+
+  it("leaves everything of an account with the setting off, and the setting is saved", async () => {
+    const { call, listId } = await user();
+    const old = await finishedTree(call, listId, longAgo);
+    expect((await call("GET", "/auth/me")).body.user.deleteOldDone).toBe(true);
+    expect((await call("PATCH", "/auth/me", { deleteOldDone: false })).body.user.deleteOldDone).toBe(false);
+    const owner = (await prisma.task.findUniqueOrThrow({ where: { id: old.main.id } })).userId;
+    expect(await archiveDone(now, owner)).toBe(0);
+    expect(await prisma.task.findUnique({ where: { id: old.main.id } })).not.toBeNull();
+  });
+
+  it("purging the list takes its records with it", async () => {
+    const { call, listId } = await user();
+    const old = await finishedTree(call, listId, longAgo);
+    const owner = (await prisma.task.findUniqueOrThrow({ where: { id: old.main.id } })).userId;
+    await archiveDone(now, owner);
+    expect(await prisma.doneRecord.count({ where: { userId: owner } })).toBe(2);
+    await prisma.list.delete({ where: { id: listId } });
+    expect(await prisma.doneRecord.count({ where: { userId: owner } })).toBe(0);
+  });
+});
+
+describe("limits", () => {
+  it("refuses a row past the account's limit, but not a resend of one already made", async () => {
+    const { call } = await user();
+    const first = (await call("POST", "/tags", { name: "first" })).body.tag;
+    await prisma.tag.createMany({ data: Array.from({ length: LIMITS.tag - 1 }, (_, i) => ({ userId: first.userId, name: `t${i}` })) });
+    const refused = await call("POST", "/tags", { name: "one too many" });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toBe("An account can have at most 500 tags. Delete some first.");
+    expect((await call("POST", "/tags", { id: first.id, name: "first" })).status).toBe(200);
+  });
+
+  it("answers 429 with Retry-After once a user's burst of changes is spent", async () => {
+    const limited = createApp({ limits: true }).listen(0);
+    await new Promise((resolve) => limited.once("listening", resolve));
+    const at = `http://localhost:${(limited.address() as AddressInfo).port}/api`;
+    try {
+      const signup = await fetch(`${at}/auth/signup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: `uitestint${Math.random().toString(36).slice(2, 10)}`, password: "password123" }),
+      });
+      const cookie = signup.headers.get("set-cookie")!.split(";")[0];
+      // A change to nowhere: counted, then answered 404, so nothing is written.
+      const statuses: number[] = [];
+      let last: Response | undefined;
+      for (let i = 0; i < 300; i++) {
+        last = await fetch(`${at}/nowhere`, { method: "POST", headers: { Cookie: cookie } });
+        statuses.push(last.status);
+      }
+      expect(statuses.slice(0, 290).every((status) => status === 404)).toBe(true);
+      expect(statuses.at(-1)).toBe(429);
+      expect(Number(last!.headers.get("retry-after"))).toBeGreaterThan(0);
+    } finally {
+      await new Promise((resolve) => limited.close(resolve));
+    }
   });
 });

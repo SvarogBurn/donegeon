@@ -1,3 +1,4 @@
+import { DONE_KEPT_DAYS } from "../../../shared/constants";
 import { addDays } from "../../../shared/dates";
 import { useEffect, useRef } from "react";
 import { ValueChip } from "../components/Points/ValueChip";
@@ -5,6 +6,7 @@ import { TileFrame } from "../components/Tiles/TileFrame";
 import { PixelCheckbox } from "../components/PixelCheckbox";
 import { localDate } from "../lib/clock";
 import { useLists } from "../hooks/lists";
+import { useMe } from "../hooks/useAuth";
 import { useDonePages, useToggleTask } from "../hooks/tasks";
 import { formatDay } from "../lib/dates";
 import type { TaskTreeNode } from "../types";
@@ -118,6 +120,7 @@ function tickedEntries(trees: TaskTreeNode[]): Entry[] {
 export function DonePage() {
   const done = useDonePages();
   const lists = useLists();
+  const { user } = useMe();
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = done;
   const more = useRef<HTMLButtonElement>(null);
   // Reaching the end of the page asks for the days before; the button does the same by hand.
@@ -174,6 +177,11 @@ export function DonePage() {
         </button>
       )}
       {done.error && <p className="text-sm text-red-600">Couldn't load earlier days: {done.error.message}</p>}
+      {!hasNextPage && days.length > 0 && (user?.deleteOldDone ?? true) && (
+        <p className="text-center text-xs text-stone-500" data-done-kept>
+          Finished tasks are kept for {DONE_KEPT_DAYS} days; after that they still count in your stats and level (Settings › Tasks).
+        </p>
+      )}
     </div>
   );
 }

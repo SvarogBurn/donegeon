@@ -9,6 +9,7 @@ import { color, id, name, points } from "../schemas/common.js";
 import { nextPosition } from "../services/ordering.service.js";
 import { ownFolder, ownList } from "../services/ownership.js";
 import { findSubtree } from "../services/taskTree.service.js";
+import { assertRoom } from "../services/limits.js";
 
 const listFields = z.object({
   name: name(200),
@@ -41,6 +42,7 @@ listsRouter.get("/", async (req, res) => {
 listsRouter.post("/", async (req, res) => {
   const { folderId, ...input } = listInput.parse(req.body);
   const owner = userId(req);
+  await assertRoom(owner, "list");
   const folder = folderId ? await ownFolder(owner, folderId) : null;
   const list = await prisma.$transaction(async (tx) => {
     const created = await tx.list.create({ data: { userId: owner, ...input, position: await nextPosition(tx, "list", owner) } });

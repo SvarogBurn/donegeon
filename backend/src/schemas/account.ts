@@ -167,6 +167,8 @@ export const settings = z
     /** Whether a persistent task's menu offers asking for a rating 1–10 on each press. */
     ratingsOn: z.boolean(),
     pointsOff: z.boolean(),
+    /** Main tasks finished more than DONE_KEPT_DAYS ago are swapped for records (lib/archive.ts). */
+    deleteOldDone: z.boolean(),
     healthOff: z.boolean(),
     freezeOff: z.boolean(),
     peopleOff: z.boolean(),

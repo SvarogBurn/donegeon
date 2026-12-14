@@ -10,6 +10,7 @@ import { userId } from "../middleware/requireAuth.js";
 import { color, id, name, photoIds } from "../schemas/common.js";
 import { nextPosition, writeOrder } from "../services/ordering.service.js";
 import { ownNote, ownNoteFolder } from "../services/ownership.js";
+import { assertRoom } from "../services/limits.js";
 
 /**
  * A title or text sealed on the user's devices (Settings › Theme and design › Encrypt notes): its prefix and base64, as
@@ -113,6 +114,7 @@ notesRouter.post("/", async (req, res) => {
   const owner = userId(req);
   const made = noteId && alreadyMade(await prisma.note.findUnique({ where: { id: noteId } }), owner);
   if (made) return void res.json({ note: made });
+  await assertRoom(owner, "note");
   await checkFolder(owner, input.noteFolderId);
   await checkSealed(owner, input);
   const first = await prisma.note.aggregate({ where: { userId: owner, deletedAt: null }, _min: { position: true } });
@@ -162,6 +164,7 @@ notesRouter.post("/:id/restore", async (req, res) => {
 notesRouter.post("/folders", async (req, res) => {
   const input = noteFolderInput.parse(req.body);
   const owner = userId(req);
+  await assertRoom(owner, "noteFolder");
   await checkParent(owner, null, input.parentId);
   const noteFolder = await prisma.noteFolder.create({
     data: { userId: owner, name: input.name ?? "Folder", color: input.color ?? null, parentId: input.parentId ?? null, position: await nextPosition(prisma, "noteFolder", owner) },

@@ -36,6 +36,8 @@ export interface StatTask {
   isOpen: boolean;
   /** Carries no deadline, goal or tag of its own. */
   isLoose: boolean;
+  /** Finished more than DONE_KEPT_DAYS ago: counted as it was, with no title or page of its own any more. */
+  archived?: true;
 }
 
 /** One thing done: a tick, or one press of a persistent task. */
@@ -105,6 +107,7 @@ export function collectStats(rows: StatRow[], lists: List[]): { tasks: StatTask[
       closedOn: completedOn ?? above?.closedOn ?? null,
       isOpen: !node.isComplete && !insideFinished && !isPersistent,
       isLoose: !node.deadlineDate && node.goalIds.length === 0 && node.tagIds.length === 0,
+      ...(node.archived && { archived: true }),
     };
     if (!isReward) tasks.push(task);
     const done = isReward ? rewards : completions;

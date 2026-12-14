@@ -18,7 +18,9 @@ let context: AudioContext | null = null;
 /** Made on the first sound, which comes from a click: browsers don't let a page start sound by itself. The music (lib/music.ts) plays through it too. */
 export function audio() {
   context ??= new AudioContext();
-  if (context.state === "suspended") void context.resume();
+  // Suspended, or "interrupted" on iPhones after coming back to the app (not in TypeScript's list): back on.
+  const state: string = context.state;
+  if (state !== "running" && state !== "closed") context.resume().catch(() => {});
   return context;
 }
 

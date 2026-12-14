@@ -64,3 +64,28 @@ export const HELPER_ICON_MAX = 60_000;
  */
 export const SANTA_GIFTS = ["draw", "write", "buy"] as const;
 export type SantaGift = (typeof SANTA_GIFTS)[number];
+
+/**
+ * How long a finished main task stays a task (on the Done page, in the search and the calendar) for an account with
+ * User.deleteOldDone on (the default). After that it and its subtasks are swapped for DoneRecords, which keep only what
+ * the stats and the level count with (backend/src/lib/archive.ts).
+ */
+export const DONE_KEPT_DAYS = 90;
+
+/**
+ * The most rows of each kind an account can have (live ones; a deleted row stops counting once it is deleted). The
+ * tasks count the finished ones too, or creating and ticking would get round it.
+ */
+export const LIMITS = {
+  task: 50_000,
+  note: 5_000,
+  noteFolder: 500,
+  list: 500,
+  folder: 100,
+  goal: 500,
+  tag: 500,
+} as const;
+export type LimitKind = keyof typeof LIMITS;
+
+/** The most letters to the developers a user can send in a day: each is 1 exp, so this guards the level too. */
+export const FEEDBACK_PER_DAY = 10;

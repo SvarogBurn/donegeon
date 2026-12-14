@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import { databaseGate, databaseUp, DATABASE_AWAY, isDatabaseAway, markAway } from "./lib/database.js";
 import { HttpError } from "./lib/httpError.js";
 import { purgeAfterChanges } from "./lib/jobs.js";
+import { rateLimits } from "./lib/rateLimit.js";
 import { changedByMiddleware } from "./lib/changedBy.js";
 import { localDateMiddleware } from "./lib/localDate.js";
 import { keepSessionAlive, sessions } from "./lib/sessions.js";
@@ -47,7 +48,8 @@ function logRequests(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-export function createApp() {
+/** `limits`: off for the route tests, whose many sign-ups from one address would be refused (rateLimit's own test turns them on). */
+export function createApp({ limits = process.env.NODE_ENV !== "test" } = {}) {
   const isProd = process.env.NODE_ENV === "production";
   const sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) throw new Error("SESSION_SECRET is not set");
@@ -73,10 +75,15 @@ export function createApp() {
   // While the database is away every other request is answered 503 at once. The sessions are read for /api only: the
   // app's own files need no login, and a page load asked the database for the session.
   app.use("/api", databaseGate, sessions(sessionSecret, isProd), localDateMiddleware, changedByMiddleware, keepSessionAlive);
+  // How often one address, one user and everyone together may ask (lib/rateLimit.ts); after the sessions, which say
+  // who is asking. The "is it up?" check above is never limited.
+  const limited = limits ? rateLimits() : null;
+  if (limited) app.use("/api", ...limited.api);
   // A change may have deleted something: it is purged once past restoring (lib/jobs.ts; no purge runs on a clock).
   app.use("/api", purgeAfterChanges);
 
   const api = express.Router();
+  if (limited) api.post("/auth/signup", ...limited.signup);
   api.use("/auth", authRouter);
   api.use("/goals", requireAuth, goalsRouter);
   api.use("/tags", requireAuth, tagsRouter);

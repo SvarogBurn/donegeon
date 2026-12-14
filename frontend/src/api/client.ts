@@ -34,6 +34,14 @@ export function isUnreachable(error: unknown): boolean {
 }
 
 /**
+ * The server's rate limit answered (backend lib/rateLimit.ts): nothing of the request was done, so a change is sent
+ * again later, as one the server never got. The server is up, so it isn't marked away.
+ */
+export function isRateLimited(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 429;
+}
+
+/**
  * Waits for the server to be awake before asking (see lib/serverStatus), and asks again when the host
  * answered in its place. A change is sent again only when it certainly never arrived (502, 503): after a
  * dropped connection or a timeout (504) it may have, and a new task sent twice is two tasks.

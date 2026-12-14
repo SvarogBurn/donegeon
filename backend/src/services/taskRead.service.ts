@@ -1,4 +1,4 @@
-import type { Prisma, Task } from "@prisma/client";
+import type { DoneRecord, Prisma, Task } from "@prisma/client";
 import { KEPT_WHEN_DONE_MS } from "../../../shared/constants.js";
 import { addDays, mondayOf } from "../../../shared/dates.js";
 import { prisma } from "../lib/prisma.js";
@@ -141,46 +141,76 @@ export async function doneOn(owner: string, day: string, today: string) {
   return asTrees(owner, tasks, today);
 }
 
-/** Every task there is, cut down to what the stats count with: one small flat row each. A divider is no task. */
+/** Every task there is, cut down to what the stats count with: one small flat row each. A divider is no task. With them, the records of tasks long finished (lib/archive.ts). */
 export async function statRows(owner: string) {
-  const tasks = await prisma.task.findMany({
-    where: { ...live(owner), isDivider: false },
-    select: {
-      id: true,
-      parentId: true,
-      listId: true,
-      title: true,
-      startDate: true,
-      deadlineDate: true,
-      deadlineType: true,
-      isComplete: true,
-      completedOn: true,
-      completedAt: true,
-      isPersistent: true,
-      repeatEvery: true,
-      repeatUnit: true,
-      hideInStats: true,
-      asksRating: true,
-      createdAt: true,
-      goals: { select: { id: true } },
-      tags: { select: { id: true } },
-      completions: { select: { day: true, createdAt: true, rating: true } },
-      roundTicks: { select: { day: true, at: true } },
-    },
-  });
-  return tasks.map(({ goals, tags, completions, ...task }) => ({
-    ...task,
-    goalIds: goals.map((g) => g.id),
-    tagIds: tags.map((t) => t.id),
-    pressDays: completions.map((press) => press.day),
-    pressTimes: completions.map((press) => press.createdAt),
-    pressRatings: completions.map((press) => press.rating),
-  }));
+  const [tasks, records] = await Promise.all([
+    prisma.task.findMany({
+      where: { ...live(owner), isDivider: false },
+      select: {
+        id: true,
+        parentId: true,
+        listId: true,
+        title: true,
+        startDate: true,
+        deadlineDate: true,
+        deadlineType: true,
+        isComplete: true,
+        completedOn: true,
+        completedAt: true,
+        isPersistent: true,
+        repeatEvery: true,
+        repeatUnit: true,
+        hideInStats: true,
+        asksRating: true,
+        createdAt: true,
+        goals: { select: { id: true } },
+        tags: { select: { id: true } },
+        completions: { select: { day: true, createdAt: true, rating: true } },
+        roundTicks: { select: { day: true, at: true } },
+      },
+    }),
+    prisma.doneRecord.findMany({ where: { userId: owner } }),
+  ]);
+  return [
+    ...tasks.map(({ goals, tags, completions, ...task }) => ({
+      ...task,
+      goalIds: goals.map((g) => g.id),
+      tagIds: tags.map((t) => t.id),
+      pressDays: completions.map((press) => press.day),
+      pressTimes: completions.map((press) => press.createdAt),
+      pressRatings: completions.map((press) => press.rating),
+    })),
+    ...records.map(archivedRow),
+  ];
+}
+
+/**
+ * A DoneRecord as a stat row: what it kept as it was, the rest as a finished task that was never persistent has it.
+ * The list on its main task only, as on a task. `archived`: the app has no title or page to show for it.
+ */
+function archivedRow({ userId: _, ...record }: DoneRecord) {
+  return {
+    ...record,
+    listId: record.parentId ? null : record.listId,
+    title: "",
+    isComplete: record.completedOn !== null,
+    isPersistent: false,
+    repeatEvery: null,
+    repeatUnit: "week" as const,
+    hideInStats: false,
+    asksRating: false,
+    pressDays: [],
+    pressTimes: [],
+    pressRatings: [],
+    roundTicks: [],
+    archived: true as const,
+  };
 }
 
 /**
  * How many tasks were done on each day, counted as the stats count them (the app's collectStats): every tick at any
- * depth (those a round took off again too) and every press, of the tasks under main tasks that are not in a reward list. The task bar's face works out
+ * depth (those a round took off again too) and every press, of the tasks under main tasks that are not in a reward list,
+ * and the ticks kept as records of tasks long finished (lib/archive.ts). The task bar's face works out
  * the level and the streak from it, without loading every task there is. `only` = that day alone.
  */
 export function progressDays(owner: string, only: string | null = null): Promise<{ day: string; count: number }[]> {
@@ -198,6 +228,10 @@ export function progressDays(owner: string, only: string | null = null): Promise
       SELECT p.day FROM "TaskCompletion" p JOIN counted c ON c.id = p."taskId" WHERE ${only}::text IS NULL OR p.day = ${only}
       UNION ALL
       SELECT r.day FROM "RoundTick" r JOIN counted c ON c.id = r."taskId" WHERE ${only}::text IS NULL OR r.day = ${only}
+      UNION ALL
+      SELECT d."completedOn" FROM "DoneRecord" d LEFT JOIN "List" l ON l.id = d."listId"
+      WHERE d."userId" = ${owner} AND d."completedOn" IS NOT NULL AND (l.kind IS NULL OR l.kind <> 'reward')
+        AND (${only}::text IS NULL OR d."completedOn" = ${only})
     )
     SELECT day, count(*)::int AS count FROM done GROUP BY day ORDER BY day`;
 }

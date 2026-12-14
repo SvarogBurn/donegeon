@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
+import { DONE_KEPT_DAYS } from "../../../shared/constants";
 import { FeedbackBox } from "../components/Feedback/FeedbackBox";
 import { FeedbackInbox } from "../components/Feedback/FeedbackInbox";
 import { NewsStand } from "../components/News/NewsStand";
@@ -25,9 +26,9 @@ import { useSantas } from "../hooks/santa";
 import { useOnline } from "../lib/offline/online";
 import { BIG_EVERY, BIG_KINDS, bigKindsIn, LEVEL_KINDS, type BigKind, type LevelKind } from "../lib/bigMoment";
 import { readStored } from "../lib/storage";
-import { setMusicOn, setTickedStyles, skipTrack } from "../lib/music";
+import { setBackgroundOn, setChoralOn, setMusicOn, setTickedStyles, skipTrack } from "../lib/music";
 import { needsCredit, STYLES, TRACKS } from "../lib/musicTracks";
-import { useMusicOn, useNowPlaying, useTickedStyles, useUnlockedStyles } from "../hooks/useMusic";
+import { useBackgroundOn, useChoralOn, useMusicOn, useNowPlaying, useTickedStyles, useUnlockedStyles } from "../hooks/useMusic";
 import { NeedsConnection } from "../components/NeedsConnection";
 import { NotesEncryption } from "../components/Notes/NotesLock";
 import { BACKGROUNDS, BAR_FILLS, BOX_FILLS, backgroundIn, barsIn, boxesIn } from "../lib/backgrounds";
@@ -347,6 +348,15 @@ export function SettingsBox() {
           ? "In a list, the task with the nearest date (its deadline, or the next day of its schedule) is at the top; tasks without a date are under them, in your own order. Subtasks within their task too."
           : "Tasks are in the order you put them in."}
       </p>
+      <label className="flex items-center gap-2 text-xs">
+        <PixelCheckbox small checked={user.deleteOldDone ?? true} onChange={(e) => update.mutate({ deleteOldDone: e.target.checked })} data-delete-old-done />
+        Delete finished tasks after {DONE_KEPT_DAYS} days
+      </label>
+      <p className="text-xs text-stone-500">
+        {(user.deleteOldDone ?? true)
+          ? `A task finished more than ${DONE_KEPT_DAYS} days ago is deleted with its subtasks and note. It still counts in your stats, streaks and level.`
+          : "Finished tasks are kept for good."}
+      </p>
       <label className="flex flex-wrap items-center gap-2 text-xs">
         Tasks with a deadline
         <select
@@ -391,7 +401,7 @@ export function SettingsBox() {
         <NotificationSettings />
       </SettingsSection>
       {/* The game around the tasks: the points, the character's health, and its news. */}
-      <SettingsSection name="gamification" title="Gamification" openFor="#music">
+      <SettingsSection name="gamification" title="Gamification">
       <label className="flex items-center gap-2 text-xs">
         <PixelCheckbox small checked={!user.pointsOff} onChange={(e) => update.mutate({ pointsOff: !e.target.checked })} data-points-system />
         Points
@@ -450,7 +460,6 @@ export function SettingsBox() {
         Sounds
       </label>
       <p className="text-xs text-stone-500">A small sound when you tick a task or press one you do again and again, and a bigger one with a big moment.</p>
-      <MusicSetting />
       <SwitchedAmount
         label="Big moments"
         value={profile.bigEvery === undefined ? BIG_EVERY : profile.bigEvery}
@@ -511,8 +520,9 @@ export function SettingsBox() {
       <SettingsSection name="social" title="Social">
         <SocialSettings />
       </SettingsSection>
-      {/* How the app looks, and which tabs it has. Open while the tutorial runs: it points at the Notes tab's switch. */}
-      <SettingsSection name="design" title="Theme and design" forceOpen={tutorialRuns}>
+      {/* How the app looks and sounds, and which tabs it has. Open while the tutorial runs: it points at the Notes tab's switch. */}
+      <SettingsSection name="design" title="Theme and design" forceOpen={tutorialRuns} openFor="#music">
+      <MusicSetting />
       {/* Over the other settings, without changing them: off again, everything is as it was. */}
       <label className="flex items-center gap-2 text-xs">
         <PixelCheckbox small checked={!!profile.calm} onChange={(e) => saveProfile({ ...profile, calm: e.target.checked || undefined })} data-calm-mode />
@@ -755,14 +765,17 @@ export function UserPage() {
 }
 
 /**
- * Settings › Gamification: the background music, the same switch as the ♪ beside the bell, and the styles that play
- * (those not yet unlocked greyed, with the level that brings them); kept on this device only (lib/music.ts). The
- * character sheet's "New music" links here (#music), which opens the section and scrolls to it.
+ * Settings › Theme and design, first: the background music, the same switch as the ♪ beside the bell, the styles that
+ * play (those not yet unlocked greyed, with the level that brings them), choirs, and playing on in the background; kept
+ * on this device only (lib/music.ts). The character sheet's "New music" links here (#music), which opens the section
+ * and scrolls to it.
  */
 function MusicSetting() {
   const on = useMusicOn();
   const ticked = useTickedStyles();
   const unlocked = useUnlockedStyles();
+  const choral = useChoralOn();
+  const background = useBackgroundOn();
   const playing = useNowPlaying();
   const { hash } = useLocation();
   const ref = useRef<HTMLDivElement>(null);
@@ -771,6 +784,7 @@ function MusicSetting() {
   }, [hash]);
   return (
     <div ref={ref} id="music" className="space-y-3" data-music-settings>
+      <h4 className="text-xs font-medium">Music</h4>
       <label className="flex items-center gap-2 text-xs">
         <PixelCheckbox small checked={on} onChange={(e) => setMusicOn(e.target.checked)} data-music />
         Music
@@ -806,6 +820,20 @@ function MusicSetting() {
         })}
       </div>
       <p className="text-xs text-stone-500">Tick as many as you like and they take turns. A new style comes with a level up; with none ticked, 8-bit plays.</p>
+      <label className="flex items-center gap-2 text-xs">
+        <PixelCheckbox small checked={choral} onChange={(e) => setChoralOn(e.target.checked)} data-music-choral />
+        Choirs
+      </label>
+      <p className="text-xs text-stone-500">Sung Christmas carols on Secret Santa (and under Classical). Off: only music without singing.</p>
+      <label className="flex items-center gap-2 text-xs">
+        <PixelCheckbox small checked={background} onChange={(e) => setBackgroundOn(e.target.checked)} data-music-background />
+        Keep playing in the background
+      </label>
+      <p className="text-xs text-stone-500">
+        {background
+          ? "Plays on while you're in another tab, window, desktop or app. Phones may still stop it when the app is closed or the screen locks."
+          : "The music pauses while Donegeon is out of sight, and carries on when you come back."}
+      </p>
       <details className="text-xs" data-music-credits>
         <summary className="cursor-pointer text-stone-500">Music credits</summary>
         <ul className="mt-2 space-y-1">

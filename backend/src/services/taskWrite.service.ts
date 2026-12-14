@@ -11,6 +11,7 @@ import { bookTick, openTickBooking, reverseTaskBooking } from "./points.service.
 import { progressDays } from "./taskRead.service.js";
 import { assertDeadlineDepth, assertDividerEdit, assertDividerPlace, assertNewDivider, assertNoDeadlineIfPersistent, assertNoNewDeadlineInRound, assertNotDivider, MAX_DEADLINE_DEPTH, taskPatchData, tickBecomesPress } from "./taskRules.js";
 import { completionPatch, countedIds, findDepth, findRoot, findSubtree, persistentAtOrAbove } from "./taskTree.service.js";
+import { assertRoom } from "./limits.js";
 
 const NO_SUBTASKS = "A divider has no subtasks";
 
@@ -28,6 +29,7 @@ interface Moment {
 export async function createTask(owner: string, input: TaskInput, { today, at }: Moment): Promise<{ task: Task; isNew: boolean }> {
   const made = input.id && alreadyMade(await prisma.task.findUnique({ where: { id: input.id } }), owner);
   if (made) return { task: made, isNew: false };
+  await assertRoom(owner, "task");
   const parentId = input.parentId ?? null;
   const listId = input.listId ?? null;
 

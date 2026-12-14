@@ -7,6 +7,7 @@ import { color, id, name } from "../schemas/common.js";
 import { layoutSchema, viewsSchema } from "../schemas/layout.js";
 import { nextPosition, writeOrder } from "../services/ordering.service.js";
 import { ownFolder } from "../services/ownership.js";
+import { assertRoom } from "../services/limits.js";
 
 const folderInput = z.object({
   name: name(60).optional(),
@@ -40,6 +41,7 @@ foldersRouter.get("/", async (req, res) => {
 foldersRouter.post("/", async (req, res) => {
   const input = folderInput.parse(req.body);
   const owner = userId(req);
+  await assertRoom(owner, "folder");
   const folder = await prisma.folder.create({
     data: {
       userId: owner,

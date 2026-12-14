@@ -1,5 +1,5 @@
 import { onlineManager, type Mutation, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { ApiError, isUnreachable } from "../../api/client";
+import { ApiError, isRateLimited, isUnreachable } from "../../api/client";
 import { PAST_DONE, TASKS } from "../../hooks/queryKeys";
 import { clockNow } from "../clock";
 import { refuse, type RefusedChange } from "../refusal";
@@ -85,9 +85,10 @@ function register<V>(queryClient: QueryClient, kind: string, spec: Spec<V>) {
   queryClient.setMutationDefaults(["change", kind], {
     mutationFn: (change: Change<V>) => spec.send(change),
     scope: { id: CHANGES_SCOPE },
-    // While the server can't be reached the change waits (paused while offline) and is sent again; a refusal is final.
+    // While the server can't be reached, or is asked too often, the change waits (paused while offline) and is sent
+    // again; a refusal is final.
     // Logged out meanwhile (the session ran out): it waits for the same user to log back in (hooks/useAuth).
-    retry: (_count, error) => isUnreachable(error) || (error instanceof ApiError && error.status === 401),
+    retry: (_count, error) => isUnreachable(error) || isRateLimited(error) || (error instanceof ApiError && error.status === 401),
     retryDelay,
     onMutate: (change: Change<V>) => spec.show?.(queryClient, change) ?? [],
     onSuccess: (result: unknown, change: Change<V>) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickNext, playingStyles, poolFor, themeForPath, type Playable } from "./music";
+import { OWN_ENOUGH, pickNext, playingStyles, poolFor, themeForPath, type Playable } from "./music";
 import { needsCredit, STYLES, TRACKS } from "./musicTracks";
 
 describe("themeForPath", () => {
@@ -54,6 +54,14 @@ describe("poolFor", () => {
   it("plays Christmas music on Secret Santa's pages, whatever is ticked", () => {
     expect(ids(poolFor("santa", items, ["8bit"]))).toEqual(["f", "g"]);
   });
+
+  it("leaves choirs out until they are ticked", () => {
+    const sung = [...items, { ...track("h", ["classical", "christmas"], "notes"), choral: true }];
+    expect(ids(poolFor("santa", sung, ["8bit"]))).toEqual(["f", "g"]);
+    expect(ids(poolFor("santa", sung, ["8bit"], true))).toEqual(["f", "g", "h"]);
+    expect(ids(poolFor("notes", sung, ["classical"]))).toEqual(["f"]);
+    expect(ids(poolFor("notes", sung, ["classical"], true))).toEqual(["f", "h"]);
+  });
 });
 
 describe("pickNext", () => {
@@ -87,5 +95,19 @@ describe("the tracks", () => {
     const kept = TRACKS.filter((t) => t.offline);
     expect(kept.map((t) => t.styles)).toEqual([["8bit"]]);
     expect(kept[0].sources[0].src).toBe("/music/ending.mp3");
+  });
+
+  it("give Tasks, News and Notes enough 8-bit of their own that the music changes with the page from the start", () => {
+    for (const page of ["tasks", "news", "notes"] as const) {
+      const own = TRACKS.filter((t) => t.styles.includes("8bit") && t.mood === page);
+      expect(own.length, page).toBeGreaterThanOrEqual(OWN_ENOUGH);
+      expect(poolFor(page, TRACKS, ["8bit"]).every((t) => t.mood === page), page).toBe(true);
+    }
+  });
+
+  it("have Christmas music without a choir, for Secret Santa by default", () => {
+    expect(poolFor("santa", TRACKS, ["8bit"]).length).toBeGreaterThan(0);
+    expect(poolFor("santa", TRACKS, ["8bit"]).some((t) => t.choral)).toBe(false);
+    expect(TRACKS.find((t) => t.id === "51")?.choral).toBe(true);
   });
 });

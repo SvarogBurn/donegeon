@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { useLists } from "../../hooks/lists";
 import { useGoToTask } from "../../hooks/goToTask";
+import { DONE_KEPT_DAYS } from "../../../../shared/constants";
 import type { StatTask } from "../../lib/stats";
 import { SummaryCells } from "../Countdown/sheet";
 import { RichText } from "../RichText";
@@ -17,6 +18,9 @@ export interface ListedTask {
 
 /** How many tasks are listed before the rest are only counted. */
 const LISTED = 200;
+/** In place of the title of a task the archive took (its title went with it). */
+const ARCHIVED_TITLE = `A task finished over ${DONE_KEPT_DAYS} days ago`;
+const ROW = "flex w-full items-baseline gap-2 px-1 py-1.5 text-left";
 
 /**
  * The tasks behind a number of the stats. A click on one goes to its row on the Tasks page, or, for a task
@@ -45,24 +49,38 @@ function TaskListDialog({ title, items, onClose }: { title: string; items: Liste
           <p className="text-xs text-stone-500">No tasks.</p>
         ) : (
           <ul className="min-h-0 flex-1 divide-y divide-stone-200 overflow-y-auto text-xs dark:divide-stone-800">
-            {items.slice(0, LISTED).map(({ task, note, times }, i) => (
-              <li key={`${task.id}:${i}`}>
-                <button
-                  type="button"
-                  data-stat-task={task.id}
-                  title="Go to this task"
-                  className="flex w-full cursor-pointer items-baseline gap-2 px-1 py-1.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
-                  onClick={() => goTo(task)}
-                >
+            {items.slice(0, LISTED).map(({ task, note, times }, i) => {
+              const row = (
+                <>
                   <span className="min-w-0 flex-1 break-words">
-                    <RichText text={task.title.split("\n")[0]} />
+                    {task.archived ? <span className="text-stone-500 italic">{ARCHIVED_TITLE}</span> : <RichText text={task.title.split("\n")[0]} />}
                     {times && times > 1 && <span className="text-stone-500 tabular-nums"> ×{times}</span>}
                   </span>
                   <span className="max-w-28 shrink-0 truncate text-stone-500">{lists.find((list) => list.id === task.listId)?.name}</span>
                   {note && <span className="shrink-0 text-stone-500 tabular-nums">{note}</span>}
-                </button>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={`${task.id}:${i}`}>
+                  {task.archived ? (
+                    // Nowhere to go: the task is gone, only its count is kept.
+                    <div className={ROW} data-stat-task={task.id} data-archived>
+                      {row}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-stat-task={task.id}
+                      title="Go to this task"
+                      className={`${ROW} cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800`}
+                      onClick={() => goTo(task)}
+                    >
+                      {row}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
             {items.length > LISTED && <li className="px-1 py-1.5 text-stone-500">and {items.length - LISTED} more</li>}
           </ul>
         )}
