@@ -2276,46 +2276,58 @@
     @apply border-2 border-stone-300 bg-white p-4 dark:border-stone-700 dark:bg-stone-900;
   }
   /*
-   * The server's notices along the top of the page (ServerStatus): a scroll drawn in Aseprite (assets/notices/), a
-   * nine-slice whose rolled ends stay as drawn while the sheet stretches with the words, one art pixel a --u. What kind
-   * of news it is shows as a little picture at its start (a red "!": can't reach the server, a change lost; an hourglass:
-   * waiting). Its OK button puts it out of the way. The same in the dark theme: a scroll is a thing, not a surface.
+   * The server's notices along the top of the page (ServerStatus): each a box folded to its band, the folded box's own
+   * frame (assets/140x140minimized_v1.svg, the slices of .tile-collapsed), red for an alert (can't reach the server, a
+   * change lost: the "alert" tone in lib/frameTones.ts). The news is the band's white title on one line; a badge drawn
+   * on a box button's plate at its start (assets/notices/) says what kind it is, and the box's X puts it out of the way.
+   * Its borders put what is in it on the band's rows, as .tile-band does on a box. The same on the dark theme, as the
+   * boxes' bands are.
    */
-  .scroll-notice {
-    @apply pointer-events-auto flex max-w-[min(30rem,100%)] items-center gap-2 font-pixel text-xs;
-    color: #6b3f1f;
-    padding: calc(2 * var(--u)) calc(0.5 * var(--u));
+  .band-notice {
+    @apply pointer-events-auto flex items-start font-pixel;
+    color: #fff;
+    height: calc(19 * var(--u));
+    min-width: calc(93 * var(--u));
+    max-width: min(46rem, 100%);
+    gap: calc(2 * var(--u));
+    padding: 0 var(--u) 0 0;
     border-style: solid;
-    border-width: calc(3 * var(--u)) calc(6 * var(--u));
-    border-image: url("../../assets/notices/24x14scroll_v1.svg") 3 6 fill / calc(3 * var(--u)) calc(6 * var(--u)) stretch;
+    border-width: calc(3 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(5 * var(--u));
+    border-image-source: var(--frame-min, url("../../assets/140x140minimized_v1.svg"));
+    border-image-slice: 378 84 21 1869;
+    border-image-width: calc(18 * var(--u)) calc(4 * var(--u)) var(--u) calc(89 * var(--u));
+    border-image-repeat: stretch;
     image-rendering: pixelated;
+    &[data-tone="alert"] {
+      --frame-min: var(--frame-min-alert);
+    }
+    & .band-button {
+      @apply ml-0 self-center;
+    }
   }
-  .scroll-icon {
+  .notice-text {
+    @apply min-w-0 flex-1 self-center truncate leading-none;
+    font-size: max(12px, calc(4.5 * var(--u)));
+    /* As a box's title: the pixel font's first letter starts a pixel left of its box. */
+    padding-left: var(--u);
+  }
+  .notice-badge {
     @apply flex-none;
     width: calc(7 * var(--u));
     height: calc(7 * var(--u));
+    /* Where the box's buttons sit on its band. */
+    margin-top: calc(2 * var(--u));
     background: 0 0 / 100% 100% no-repeat;
     image-rendering: pixelated;
   }
-  .scroll-icon[data-tone="alert"] {
-    background-image: url("../../assets/notices/7x7alert_v1.svg");
+  .notice-badge[data-badge="wait"] {
+    background-image: url("../../assets/notices/7x7wait_badge_v1.svg");
   }
-  .scroll-icon[data-tone="wait"] {
-    background-image: url("../../assets/notices/7x7hourglass_v1.svg");
+  .notice-badge[data-badge="saving"] {
+    background-image: url("../../assets/notices/7x7saving_badge_v1.svg");
   }
-  /* OK, drawn: its word is in the picture, so the text is only for screen readers. */
-  .scroll-ok {
-    @apply ml-auto flex-none cursor-pointer;
-    width: calc(15 * var(--u));
-    height: calc(9 * var(--u));
-    background: url("../../assets/notices/15x9ok_button_v1.svg") 0 0 / 100% 100% no-repeat;
-    image-rendering: pixelated;
-    &:is(:hover, :focus-visible) {
-      background-image: url("../../assets/notices/15x9ok_button_hover_v1.svg");
-    }
-  }
-  .scroll-ok-text {
-    @apply sr-only;
+  .notice-badge[data-badge="alert"] {
+    background-image: url("../../assets/notices/7x7alert_badge_v1.svg");
   }
   /*
    * The News page (pages/News.tsx, NewsEvent.tsx): a sheet of old newsprint drawn like the user's own pixel art (the

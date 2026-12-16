@@ -1,24 +1,32 @@
 # Notices
 
-The scroll the server's notices are shown on along the top of the page ("Waking the server up…", "Can't reach the
-server", offline, saving, a change lost): `frontend/src/components/ServerStatus.tsx`, styled as `.scroll-notice` in
-`frontend/src/index.css` (one art pixel a `--u`). Drawn for Donegeon (2026-12-14) in the level banner rod's browns,
-flat, lit from the left.
+The server's notices along the top of the page ("Waking the server up…", "Can't reach the server", offline, saving, a
+change lost): `frontend/src/components/ServerStatus.tsx`, styled as `.band-notice` in `frontend/src/index.css` (one art
+pixel a `--u`).
 
-- `24x14scroll_v1`: the scroll, a nine-slice (3 rows at the top and bottom, 6 columns at each side): a parchment sheet
-  between two rolled ends that stand two rows above and below it, the roll's hollow showing dark at each end. The
-  sheet stretches with the words; the rolls stay as drawn.
-- `15x9ok_button_v1`, `15x9ok_button_hover_v1`: the OK button that puts a notice out of the way, the word drawn in;
-  the hover one a tone darker.
-- `7x7alert_v1`: a red block with a "!": something is wrong (can't reach the server, a change lost).
-- `7x7hourglass_v1`: waiting (offline, waking the server, the database resting).
+Each notice is a box folded to its band, so it is drawn with the boxes' own art and not with any art in this folder:
+the folded box's frame (`assets/140x140minimized_v1.svg`, the slices of `.tile-collapsed`), its band recoloured to the
+app icon's wine red for an alert (the `alert` tone in `frontend/src/lib/frameTones.ts`), the box's X
+(`assets/buttons/7x7x_blue_v1`) to hide it, and the band's text plate (`assets/59x15border_text_v1`) for Try again.
+What is drawn here is the badge at its start, saying what kind of news it is (2026-12-16):
 
-Each `.aseprite` is built by `frontend/scripts/notice-art.lua` (the drawings are grids of letters there), and can be
-touched up by hand in Aseprite. To draw them again and export the SVGs the app uses, from the repo root:
+- `7x7wait_badge_v1`: an hourglass: waiting (offline, waking the server, the database resting).
+- `7x7saving_badge_v1`: an arrow going up: the waiting changes being saved.
+- `7x7alert_badge_v1`: a red "!": something is wrong (can't reach the server, a change lost).
+
+Each is a box button's plate, as the X's is: the light `#EAF0FD` top row and left column, the `#CBDBFC` face, the mark
+in the 5x5 at the top left in navy `#3F3F74` (the alert's in DB32 red `#AC3232`, the red of its band).
+
+The notices were drawn on a parchment scroll before (2026-12-14): `24x14scroll_v1`, `15x9ok_button_v1`,
+`15x9ok_button_hover_v1`, `7x7alert_v1`, `7x7hourglass_v1`. Those files are kept as they were; the app no longer uses
+them.
+
+Each badge's `.aseprite` is built by `frontend/scripts/notice-art.lua` (the drawings are grids of letters there), and
+can be touched up by hand in Aseprite. To draw them again and export the SVGs the app uses, from the repo root:
 
 ```sh
 aseprite -b --script-param out="$PWD/assets/notices" --script frontend/scripts/notice-art.lua
-for f in assets/notices/*.aseprite; do aseprite -b "$f" --save-as "${f%.aseprite}.svg"; done
+for f in assets/notices/7x7*_badge_v1.aseprite; do aseprite -b "$f" --save-as "${f%.aseprite}.svg"; done
 ```
 
 A redo is saved as the next `_vN`, never over the old file (change the name in the script, and in `index.css`).

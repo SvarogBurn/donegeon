@@ -2,6 +2,11 @@
 -- letter a colour from its palette ("." empty). Saves each as an .aseprite there, to open and touch up by hand;
 -- export the SVGs the app uses with aseprite's --save-as (see assets/notices/README.md).
 -- Run: aseprite -b --script-param out=<repo>/assets/notices --script frontend/scripts/notice-art.lua
+--
+-- A notice is a box folded to its band (the box frame's own art, assets/140x140minimized_v1, its band recoloured red
+-- for an alert in lib/frameTones.ts), so only the badge at its start is drawn here. The scroll the notices were shown
+-- on before (24x14scroll_v1, 15x9ok_button_v1, 7x7alert_v1, 7x7hourglass_v1) was drawn by this script's earlier
+-- version; those files are kept as they are.
 
 local out = app.params.out
 assert(out, "Give the folder: --script-param out=<repo>/assets/notices")
@@ -10,10 +15,9 @@ local function hex(h)
   return Color { r = tonumber(h:sub(2, 3), 16), g = tonumber(h:sub(4, 5), 16), b = tonumber(h:sub(6, 7), 16), a = 255 }
 end
 
--- The scroll's browns: the parchment and its shade, and the rolls (the level banner rod's browns). The alert's reds.
-local paper = { A = hex("#EEC39A"), B = hex("#D9A066"), C = hex("#A0693A"), D = hex("#6B3F1F") }
-local hover = { A = hex("#D9A066"), B = hex("#A0693A"), C = hex("#A0693A"), D = hex("#6B3F1F") }
-local red = { R = hex("#AC3232"), S = hex("#7A2424"), W = hex("#EEC39A") }
+-- The box buttons' plate (assets/buttons/7x7x_blue_v1): lit top and left, a pale blue face, the mark in navy; an alert's
+-- mark in red (DB32's, the red the alert band is recoloured to).
+local plate = { L = hex("#EAF0FD"), F = hex("#CBDBFC"), M = hex("#3F3F74"), R = hex("#AC3232") }
 
 local function draw(name, palette, rows)
   local width, height = #rows[1], #rows
@@ -30,59 +34,37 @@ local function draw(name, palette, rows)
   sprite:close()
 end
 
--- The scroll, a nine-slice (3 rows at the top and bottom, 6 columns at each side): the sheet between its two rolled
--- ends, rolled parchment lit from the left with the dark of the roll's hollow at each end, each roll standing two rows
--- above and below the sheet; the left roll shades the sheet beside it. The middle stretches.
-draw("24x14scroll_v1", paper, {
-  ".CDC................CDC.",
-  "CAABC..............CAABC",
-  "CAABCBBBBBBBBBBBBBBCAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCBAAAAAAAAAAAAACAABC",
-  "CAABCCCCCCCCCCCCCCCCAABC",
-  "CAABC..............CAABC",
-  ".CDC................CDC.",
+-- Each badge is a box button's plate with its mark in the 5x5 at its top left, as the X's is.
+
+-- Waiting (offline, waking the server, the database resting): an hourglass, the sand run down.
+draw("7x7wait_badge_v1", plate, {
+  "LLLLLLL",
+  "LMMMMMF",
+  "LFMFMFF",
+  "LFFMFFF",
+  "LFMMMFF",
+  "LMMMMMF",
+  "LFFFFFF",
 })
 
--- OK, on a little sheet of the same parchment: square corners cut a pixel, darker on the right and the bottom.
-local ok = {
-  ".CCCCCCCCCCCCC.",
-  "CAAAAAAAAAAAABD",
-  "CAAADDAADAADABD",
-  "CAADAADADADAABD",
-  "CAADAADADDAAABD",
-  "CAADAADADADAABD",
-  "CAAADDAADAADABD",
-  "CBBBBBBBBBBBBBD",
-  ".DDDDDDDDDDDDD.",
-}
-draw("15x9ok_button_v1", paper, ok)
-draw("15x9ok_button_hover_v1", hover, ok)
-
--- Something is wrong: a red block with a cream "!".
-draw("7x7alert_v1", red, {
-  ".RRRRR.",
-  "RRRWRRS",
-  "RRRWRRS",
-  "RRRWRRS",
-  "RRRRRRS",
-  "RRRWRRS",
-  ".SSSSS.",
+-- Saving the waiting changes: an arrow going up, to the server.
+draw("7x7saving_badge_v1", plate, {
+  "LLLLLLL",
+  "LFFMFFF",
+  "LFMMMFF",
+  "LMFMFMF",
+  "LFFMFFF",
+  "LFFMFFF",
+  "LFFFFFF",
 })
 
--- Waiting: an hourglass, sand running down.
-draw("7x7hourglass_v1", paper, {
-  "DDDDDDD",
-  ".C...C.",
-  "..CBC..",
-  "...B...",
-  "..C.C..",
-  ".CBBBC.",
-  "DDDDDDD",
+-- Something is wrong (can't reach the server, a change lost): a red "!".
+draw("7x7alert_badge_v1", plate, {
+  "LLLLLLL",
+  "LFFRFFF",
+  "LFFRFFF",
+  "LFFRFFF",
+  "LFFFFFF",
+  "LFFRFFF",
+  "LFFFFFF",
 })

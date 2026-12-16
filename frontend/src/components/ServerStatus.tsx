@@ -3,29 +3,34 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { createPortal } from "react-dom";
 import { CHANGES_SCOPE } from "../lib/offline/changes";
 import { useOnline } from "../lib/offline/online";
-import { dismissFailure, getServerStatus, onServerStatus, tryAgain } from "../lib/serverStatus";
+import { dismissFailure, getServerStatus, onServerStatus, tryAgain as tryAgainNow } from "../lib/serverStatus";
 
 /** Saving shows only when it takes this long: an ordinary click is saved before anyone could read it. */
 const SAVING_NOTICE_MS = 1500;
 
 const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
 
-/** The notices that come and go with the server's state; OK puts one away until it next comes. */
+/** The notices that come and go with the server's state; its X puts one away until it next comes. */
 type NoticeKey = "offline" | "saving" | "waking" | "database" | "down";
 
 /**
- * One notice: the drawn scroll (index.css .scroll-notice, assets/notices/), a picture at its start saying what kind of
- * news it is (`alert`: something is wrong; `wait`: waiting; none: just saying), and OK at its end, which puts it out of
- * the way.
+ * One notice: a box folded to its band (index.css .band-notice: the box frame's own art, red for an alert), a badge at
+ * its start saying what kind of news it is (`wait`, `saving`, `alert`), the news on one line as the band's title (all
+ * of it in `full`, shown on hover), Try again where asking the server again may help, and the box's X at its end, which puts it out of the way.
  */
-function Notice({ name, tone, alert = false, onOk, children }: { name: string; tone?: "alert" | "wait"; alert?: boolean; onOk: () => void; children: ReactNode }) {
+function Notice({ name, badge, alert = false, full, tryAgain = false, onOk, children }: { name: string; badge: "wait" | "saving" | "alert"; alert?: boolean; full: string; tryAgain?: boolean; onOk: () => void; children: ReactNode }) {
   return (
-    <p role={alert ? "alert" : "status"} data-notice={name} className="scroll-notice">
-      {tone && <span className="scroll-icon" data-tone={tone} aria-hidden />}
-      <span className="min-w-0">{children}</span>
-      <button type="button" className="scroll-ok" title="Hide this" onClick={onOk}>
-        <span className="scroll-ok-text">OK</span>
-      </button>
+    <p role={alert ? "alert" : "status"} data-notice={name} data-tone={alert ? "alert" : undefined} className="band-notice">
+      <span className="notice-badge" data-badge={badge} aria-hidden />
+      <span className="notice-text" title={full}>
+        {children}
+      </span>
+      {tryAgain && (
+        <button type="button" className="band-button" onClick={tryAgainNow}>
+          Try again
+        </button>
+      )}
+      <button type="button" className="tile-button tile-button-x" title="Hide this" aria-label="Hide this" onClick={onOk} />
     </p>
   );
 }
@@ -34,7 +39,7 @@ function Notice({ name, tone, alert = false, onOk, children }: { name: string; t
  * Says so at the top of the page while offline (changes made meanwhile wait on the device and are saved once
  * it's back, even if the app is closed in between), while the server is being woken, when it can't be reached
  * at all, when it answers but its database can't be (the changes wait the same way), while the waiting changes are being saved, and when a change was lost on the way or couldn't be saved.
- * Each has OK, to see what is under it: it then stays away until it comes again (the server woken and asleep again, say).
+ * Each has an X, to see what is under it: it then stays away until it comes again (the server woken and asleep again, say).
  * Changes keep waiting and saving all the same. The last stays until it is dismissed: whoever made the change may have looked away since.
  */
 export function ServerStatus() {
@@ -57,7 +62,7 @@ export function ServerStatus() {
     database: !offline && state === "down" && databaseAway,
     down: !offline && state === "down" && !databaseAway,
   };
-  // Put away with OK; once a notice has gone of itself, it shows again the next time it comes.
+  // Put away with the X; once a notice has gone of itself, it shows again the next time it comes.
   const [hidden, setHidden] = useState<ReadonlySet<NoticeKey>>(new Set());
   const showing = (Object.keys(shows) as NoticeKey[]).filter((key) => shows[key]);
   const showingNow = showing.join();
@@ -75,39 +80,33 @@ export function ServerStatus() {
     // Over everything, the tutorial too.
     <div data-server-status={state} className="pointer-events-none fixed inset-x-0 top-2 z-[80] flex flex-col items-center gap-1 px-2">
       {open("offline") && (
-        <Notice name="offline" tone="wait" onOk={hide("offline")}>
-          {waiting > 0 ? `Offline · ${changes(waiting)} waiting, saved when you're back.` : "Offline · your changes are saved when you're back."}
+        <Notice name="offline" badge="wait" onOk={hide("offline")} full={waiting > 0 ? `Offline · ${changes(waiting)} waiting, saved when you're back.` : "Offline · your changes are saved when you're back."}>
+          {waiting > 0 ? `Offline · ${changes(waiting)} waiting` : "Offline · changes save when you're back"}
         </Notice>
       )}
       {open("saving") && (
-        <Notice name="saving" onOk={hide("saving")}>
+        <Notice name="saving" badge="saving" onOk={hide("saving")} full={`Saving ${changes(waiting)}…`}>
           Saving {changes(waiting)}…
         </Notice>
       )}
       {open("waking") && (
-        <Notice name="waking" tone="wait" onOk={hide("waking")}>
-          Waking the server up… your changes will be saved as soon as it answers.
+        <Notice name="waking" badge="wait" onOk={hide("waking")} full="Waking the server up… your changes will be saved as soon as it answers.">
+          Waking the server up…
         </Notice>
       )}
       {open("database") && (
-        <Notice name="database" tone="wait" onOk={hide("database")}>
-          {waiting > 0 ? `The database is resting · ${changes(waiting)} waiting, saved when it's back.` : "The database is resting · your changes are saved when it's back."}{" "}
-          <button type="button" className="underline" onClick={tryAgain}>
-            Try again
-          </button>
+        <Notice name="database" badge="wait" tryAgain onOk={hide("database")} full={waiting > 0 ? `The database is resting · ${changes(waiting)} waiting, saved when it's back.` : "The database is resting · your changes are saved when it's back."}>
+          {waiting > 0 ? `Database resting · ${changes(waiting)} waiting` : "Database resting"}
         </Notice>
       )}
       {open("down") && (
-        <Notice name="down" tone="alert" alert onOk={hide("down")}>
-          {waiting > 0 ? `Can't reach the server. ${changes(waiting)} waiting on this device.` : "Can't reach the server."}{" "}
-          <button type="button" className="underline" onClick={tryAgain}>
-            Try again
-          </button>
+        <Notice name="down" badge="alert" alert tryAgain onOk={hide("down")} full={waiting > 0 ? `Can't reach the server. ${changes(waiting)} waiting on this device.` : "Can't reach the server."}>
+          {waiting > 0 ? `Can't reach the server · ${changes(waiting)} waiting` : "Can't reach the server"}
         </Notice>
       )}
       {failure && (
-        <Notice name="failure" tone="alert" alert onOk={dismissFailure}>
-          {failure}.
+        <Notice name="failure" badge="alert" alert onOk={dismissFailure} full={`${failure}.`}>
+          {failure}
         </Notice>
       )}
     </div>,

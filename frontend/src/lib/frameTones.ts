@@ -23,6 +23,8 @@ const TONES = {
   setup: { bright: "#37946E", dark: "#25654B" },
   /** Done. */
   record: { bright: "#AD61CB", dark: "#76428A" },
+  /** The server's notices when something is wrong (can't reach it, a change lost): the app icon's wine red, DB32's red. */
+  alert: { bright: "#AC3232", dark: "#732121" },
 };
 
 /** The Task / Reward switch's track is drawn in the same bright blue, with a darker blue of its own. */

@@ -484,38 +484,25 @@ html[data-calm] {
   }
 
   /* Small boxes without a band (menus, dialogs, notices), a note's paper: cards, the same as the boxes. */
-  /* The server's notices: a plain card, not the drawn scroll, its OK an ordinary button with its word. */
-  html[data-calm] .scroll-notice {
+  /* The server's notices: a plain card, not the folded box's band; its X and Try again are the boxes' own (above). */
+  html[data-calm] .band-notice {
     color: inherit;
-    padding: 8px 12px;
+    height: auto;
+    min-width: 0;
+    align-items: center;
+    padding: 6px 6px 6px 12px;
     background: var(--plain-card);
     /* The shorthand takes the drawn border-image off too. */
     border: 1px solid var(--plain-edge-strong);
     border-radius: 12px;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
   }
-  html[data-calm] .scroll-icon {
+  html[data-calm] .notice-text {
+    font-size: inherit;
+    padding-left: 0;
+  }
+  html[data-calm] .notice-badge {
     display: none;
-  }
-  html[data-calm] .scroll-ok {
-    width: auto;
-    height: auto;
-    padding: 2px 8px;
-    background: none;
-    border: 1px solid var(--plain-edge-strong);
-    border-radius: 6px;
-  }
-  html[data-calm] .scroll-ok:hover {
-    background: var(--plain-hover);
-  }
-  html[data-calm] .scroll-ok-text {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
   }
   html[data-calm] .card {
     border-width: 1px;
