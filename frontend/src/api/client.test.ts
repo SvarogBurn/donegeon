@@ -71,6 +71,29 @@ describe("api", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("takes the host's gate for an unreachable server, not for the server's answer", async () => {
+    const gate = () => new Response("<html>Just a moment...</html>", { status: 429, headers: { "content-type": "text/html", "cf-mitigated": "challenge" } });
+    answers = [gate];
+    const failed = await client.api("/tasks", { body: { title: "One" } }).catch((error) => error);
+    expect(failed).toMatchObject({ status: 0, message: "The server didn't answer, so this wasn't saved" });
+    expect(client.isUnreachable(failed)).toBe(true);
+    expect(client.isRateLimited(failed)).toBe(false);
+    expect(sent).toHaveLength(1);
+    const { getServerStatus } = await import("../lib/serverStatus");
+    expect(getServerStatus()).toMatchObject({ state: "down", blocked: true });
+    // Asked again at once, nothing is sent: the gate would only turn it away again.
+    await expect(client.api("/tasks")).rejects.toMatchObject({ status: 0, message: "Can't reach the server" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("passes the server's own 429 on as a refusal to send again later", async () => {
+    answers = [() => new Response(JSON.stringify({ error: "Too many requests. Try again in 2 seconds" }), { status: 429, headers: { "content-type": "application/json" } })];
+    const failed = await client.api("/tasks", { body: { title: "One" } }).catch((error) => error);
+    expect(failed).toMatchObject({ status: 429 });
+    expect(client.isRateLimited(failed)).toBe(true);
+    expect(client.isUnreachable(failed)).toBe(false);
+  });
+
   it("says the server can't be reached when it never wakes", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn(dropped));

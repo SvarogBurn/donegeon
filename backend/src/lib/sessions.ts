@@ -22,7 +22,13 @@ let pool: pg.Pool | null = null;
  * waited in turn on that one row. keepSessionAlive writes it once a day instead.
  */
 export function sessions(secret: string, secure: boolean) {
-  pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 5 * 60_000 });
+  if (!pool) {
+    pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 5 * 60_000 });
+    // A connection cut while it waits in the pool (Neon suspending after a few quiet minutes, or restarting) is told
+    // here. Without a listener Node takes it for an uncaught error and stops the whole server. connect-pg-simple listens
+    // only on a pool it makes itself, and the pool drops the broken connection by itself.
+    pool.on("error", (err) => console.error("A database connection of the sessions was cut:", err.message));
+  }
   const PgStore = connectPgSimple(session);
   return session({
     name: SESSION_COOKIE,

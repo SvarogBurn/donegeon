@@ -30,6 +30,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # A secret that isn't set reads as empty: pg_dump then tries a database on the runner itself and fails with a
+      # socket error that names nothing. Said plainly here instead, before installing anything.
+      - name: Check the secrets
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          missing=""
+          for name in BACKUP_DATABASE_URL R2_ACCOUNT_ID R2_BACKUP_ACCESS_KEY_ID R2_BACKUP_SECRET_ACCESS_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Not set in Settings › Secrets and variables › Actions:$missing"
+            exit 1
+          fi
+
       # pg_dump must be at least as new as Neon's Postgres; 18 reads every version Neon offers.
       - name: Install pg_dump
         run: |

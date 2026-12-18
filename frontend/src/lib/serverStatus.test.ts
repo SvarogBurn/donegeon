@@ -123,6 +123,39 @@ describe("ensureAwake", () => {
   });
 });
 
+describe("the host's gate", () => {
+  const gate = () => new Response("<html>Just a moment...</html>", { status: 429, headers: { "content-type": "text/html", "cf-mitigated": "challenge" } });
+
+  it("tells the host's 429 from the server's own", () => {
+    expect(status.isHostBlock(gate())).toBe(true);
+    expect(status.isHostBlock(new Response("Too Many Requests", { status: 429 }))).toBe(true);
+    expect(status.isHostBlock(new Response(JSON.stringify({ error: "Too many requests" }), { status: 429, headers: { "content-type": "application/json; charset=utf-8" } }))).toBe(false);
+    expect(status.isHostBlock(asleep())).toBe(false);
+  });
+
+  it("gives up at once, asks by itself at most once a minute, and at once when the user asks", async () => {
+    fetchMock.mockImplementation(async () => gate());
+    await expect(status.ensureAwake(true)).rejects.toThrow("The host is turning requests away");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(status.getServerStatus()).toMatchObject({ state: "down", blocked: true, databaseAway: false });
+
+    await expect(status.ensureAwake(true)).rejects.toThrow();
+    vi.advanceTimersByTime(30_000);
+    await expect(status.ensureAwake(true)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(31_000);
+    await expect(status.ensureAwake(true)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockImplementation(async () => up());
+    status.tryAgain();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(status.getServerStatus()).toMatchObject({ state: "up", blocked: false });
+  });
+});
+
 describe("a lost change", () => {
   it("is told of until dismissed", () => {
     status.reportFailure("Not saved");

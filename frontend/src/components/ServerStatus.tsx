@@ -11,14 +11,21 @@ const SAVING_NOTICE_MS = 1500;
 const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
 
 /** The notices that come and go with the server's state; its X puts one away until it next comes. */
-type NoticeKey = "offline" | "saving" | "waking" | "database" | "down";
+type NoticeKey = "offline" | "saving" | "waking" | "database" | "blocked" | "down";
+
+/**
+ * The host's check, opened as a page of its own: the app's files come from the service worker, but /api never does
+ * (vite.config.ts), so this reaches the host, which can show its check there and let this browser through. Coming back
+ * to the app asks again at once (lib/serverStatus).
+ */
+const openHostCheck = () => void window.open("/api/health", "_blank", "noopener");
 
 /**
  * One notice: a box folded to its band (index.css .band-notice: the box frame's own art, red for an alert), a badge at
  * its start saying what kind of news it is (`wait`, `saving`, `alert`), the news on one line as the band's title (all
- * of it in `full`, shown on hover), Try again where asking the server again may help, and the box's X at its end, which puts it out of the way.
+ * of it in `full`, shown on hover), Try again where asking the server again may help (Open, for the host's check), and the box's X at its end, which puts it out of the way.
  */
-function Notice({ name, badge, alert = false, full, tryAgain = false, onOk, children }: { name: string; badge: "wait" | "saving" | "alert"; alert?: boolean; full: string; tryAgain?: boolean; onOk: () => void; children: ReactNode }) {
+function Notice({ name, badge, alert = false, full, tryAgain = false, open, onOk, children }: { name: string; badge: "wait" | "saving" | "alert"; alert?: boolean; full: string; tryAgain?: boolean; open?: () => void; onOk: () => void; children: ReactNode }) {
   return (
     <p role={alert ? "alert" : "status"} data-notice={name} data-tone={alert ? "alert" : undefined} className="band-notice">
       <span className="notice-badge" data-badge={badge} aria-hidden />
@@ -30,6 +37,11 @@ function Notice({ name, badge, alert = false, full, tryAgain = false, onOk, chil
           Try again
         </button>
       )}
+      {open && (
+        <button type="button" className="band-button" onClick={open}>
+          Open
+        </button>
+      )}
       <button type="button" className="tile-button tile-button-x" title="Hide this" aria-label="Hide this" onClick={onOk} />
     </p>
   );
@@ -38,12 +50,12 @@ function Notice({ name, badge, alert = false, full, tryAgain = false, onOk, chil
 /**
  * Says so at the top of the page while offline (changes made meanwhile wait on the device and are saved once
  * it's back, even if the app is closed in between), while the server is being woken, when it can't be reached
- * at all, when it answers but its database can't be (the changes wait the same way), while the waiting changes are being saved, and when a change was lost on the way or couldn't be saved.
+ * at all, when the host's gate turns the app away (Open shows its check), when it answers but its database can't be (the changes wait the same way), while the waiting changes are being saved, and when a change was lost on the way or couldn't be saved.
  * Each has an X, to see what is under it: it then stays away until it comes again (the server woken and asleep again, say).
  * Changes keep waiting and saving all the same. The last stays until it is dismissed: whoever made the change may have looked away since.
  */
 export function ServerStatus() {
-  const { state, failure, databaseAway } = useSyncExternalStore(onServerStatus, getServerStatus);
+  const { state, failure, databaseAway, blocked } = useSyncExternalStore(onServerStatus, getServerStatus);
   const online = useOnline();
   const waiting = useIsMutating({ predicate: (mutation) => mutation.options.scope?.id === CHANGES_SCOPE });
 
@@ -60,7 +72,8 @@ export function ServerStatus() {
     saving: !offline && online && state === "up" && slow && waiting > 0,
     waking: !offline && state === "waking",
     database: !offline && state === "down" && databaseAway,
-    down: !offline && state === "down" && !databaseAway,
+    blocked: !offline && state === "down" && blocked,
+    down: !offline && state === "down" && !databaseAway && !blocked,
   };
   // Put away with the X; once a notice has gone of itself, it shows again the next time it comes.
   const [hidden, setHidden] = useState<ReadonlySet<NoticeKey>>(new Set());
@@ -97,6 +110,11 @@ export function ServerStatus() {
       {open("database") && (
         <Notice name="database" badge="wait" tryAgain onOk={hide("database")} full={waiting > 0 ? `The database is resting · ${changes(waiting)} waiting, saved when it's back.` : "The database is resting · your changes are saved when it's back."}>
           {waiting > 0 ? `Database resting · ${changes(waiting)} waiting` : "Database resting"}
+        </Notice>
+      )}
+      {open("blocked") && (
+        <Notice name="blocked" badge="alert" alert open={openHostCheck} onOk={hide("blocked")} full={`The host in front of the server is turning the app away. Open its check in a new tab, pass it if it asks, and come back. ${waiting > 0 ? `${changes(waiting)} waiting on this device.` : "Changes wait on this device meanwhile."}`}>
+          {waiting > 0 ? `The host is checking · ${changes(waiting)} waiting` : "The host is checking this browser"}
         </Notice>
       )}
       {open("down") && (

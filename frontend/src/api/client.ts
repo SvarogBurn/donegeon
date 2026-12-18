@@ -1,6 +1,6 @@
 import { OPENS_SEALED_HEADER } from "../../../shared/constants";
 import { localDate, type When } from "../lib/clock";
-import { ensureAwake, markOk, markStale } from "../lib/serverStatus";
+import { ensureAwake, isHostBlock, markBlocked, markOk, markStale } from "../lib/serverStatus";
 
 export class ApiError extends Error {
   constructor(
@@ -35,7 +35,8 @@ export function isUnreachable(error: unknown): boolean {
 
 /**
  * The server's rate limit answered (backend lib/rateLimit.ts): nothing of the request was done, so a change is sent
- * again later, as one the server never got. The server is up, so it isn't marked away.
+ * again later, as one the server never got. The server is up, so it isn't marked away. The host's gate answers 429 too,
+ * but that one never reached the server: it is "unreachable" (status 0, see `send`).
  */
 export function isRateLimited(error: unknown): boolean {
   return error instanceof ApiError && error.status === 429;
@@ -92,6 +93,12 @@ async function send(path: string, options: { method?: string; body?: unknown; by
       markStale();
       if (reads && again) continue;
       throw new ApiError(0, reads ? UNREACHABLE : DROPPED);
+    }
+    // The host's gate turned it away before the server saw it: certainly not arrived, and asking again at once gets the
+    // same. The app counts as offline meanwhile (lib/serverStatus), so a change waits on the device.
+    if (isHostBlock(res)) {
+      markBlocked();
+      throw new ApiError(0, reads ? UNREACHABLE : NOT_SAVED);
     }
     if (!HOST_ERRORS.includes(res.status)) break;
     markStale();

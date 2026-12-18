@@ -2,7 +2,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ensureAwake, getServerStatus, onServerStatus } from "../serverStatus";
 
-/** While the server can't be reached on a connection that looks fine, it is asked again this often. */
+/** While the server can't be reached on a connection that looks fine, it is asked again this often (once a minute while the host's gate turns the app away, see serverStatus). */
 const RECHECK_MS = 30_000;
 
 /**
