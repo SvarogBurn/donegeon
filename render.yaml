@@ -46,8 +46,8 @@ services:
       - key: AI_MODEL
         sync: false
       # Photos in notes: a bucket at any service with S3's API (Backblaze B2: free up to 10 GB, no card) and a key with
-      # Read and Write for it, pasted in by hand (see backend/.env.example). The older R2_* settings still work. Without
-      # them photos go on the service's own disk, which every deploy and sleep wipes.
+      # Read and Write for it, pasted in by hand (see backend/.env.example). Without them photos
+      # go on the service's own disk, which every deploy and sleep wipes.
       - key: S3_ENDPOINT
         sync: false
       - key: S3_REGION

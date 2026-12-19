@@ -4,10 +4,9 @@ import path from "node:path";
 
 /**
  * Where the bytes of the photos in notes are kept: a bucket at any service that speaks S3's API (Backblaze B2 has one free,
- * without a card; Cloudflare R2, AWS S3, MinIO and the like work too), signed here with AWS's Signature Version 4, so no
- * SDK is needed, when the S3_* settings (or the older R2_* ones) are set; otherwise a folder beside the backend
- * (`backend/.photos/`, for development). A photo is kept under "<userId>/<photoId>", so an account's photos can be found
- * together.
+ * without a card; AWS S3, MinIO and the like work too), signed here with AWS's Signature Version 4, so no SDK is needed,
+ * when the S3_* settings are set; otherwise a folder beside the backend (`backend/.photos/`, for development). A photo is
+ * kept under "<userId>/<photoId>", so an account's photos can be found together.
  */
 export interface PhotoStore {
   put(key: string, bytes: Buffer, type: string): Promise<void>;
@@ -51,8 +50,7 @@ export interface S3Settings {
 /**
  * The bucket the settings name, or null when they name none. S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and
  * S3_BUCKET, and S3_REGION, which can be left out when the address says it ("s3.eu-central-003.backblazeb2.com", as
- * Backblaze's and AWS's do; else "auto"). The older R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET
- * still work: they are a bucket at Cloudflare R2.
+ * Backblaze's and AWS's do; else "auto").
  */
 export function s3Settings(env: Record<string, string | undefined>): S3Settings | null {
   const { S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET } = env;
@@ -60,10 +58,6 @@ export function s3Settings(env: Record<string, string | undefined>): S3Settings 
     const endpoint = (/^https?:\/\//.test(S3_ENDPOINT) ? S3_ENDPOINT : `https://${S3_ENDPOINT}`).replace(/\/+$/, "");
     const region = S3_REGION || new URL(endpoint).hostname.match(/^s3[.-]([a-z0-9-]+)\./)?.[1] || "auto";
     return { endpoint, region, accessKey: S3_ACCESS_KEY_ID, secret: S3_SECRET_ACCESS_KEY, bucket: S3_BUCKET };
-  }
-  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = env;
-  if (R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY && R2_BUCKET) {
-    return { endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`, region: "auto", accessKey: R2_ACCESS_KEY_ID, secret: R2_SECRET_ACCESS_KEY, bucket: R2_BUCKET };
   }
   return null;
 }

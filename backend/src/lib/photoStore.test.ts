@@ -44,16 +44,6 @@ describe("s3Settings", () => {
     expect(s3Settings({ ...keys, S3_ENDPOINT: "https://storage.example.com" })?.region).toBe("auto");
   });
 
-  it("still takes the older R2 settings", () => {
-    expect(s3Settings({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "id", R2_SECRET_ACCESS_KEY: "secret", R2_BUCKET: "b" })).toEqual({
-      endpoint: "https://acc.r2.cloudflarestorage.com",
-      region: "auto",
-      accessKey: "id",
-      secret: "secret",
-      bucket: "b",
-    });
-  });
-
   it("is null when a setting is missing", () => {
     expect(s3Settings({ ...keys })).toBeNull();
     expect(s3Settings({})).toBeNull();

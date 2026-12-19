@@ -1,14 +1,19 @@
-# A copy of the production database (Neon) every night, kept in a Cloudflare R2 bucket of its own. Not a workflow
-# artifact: on a public repo anyone logged in to GitHub may download those.
+# A copy of the production database (Neon) every night, kept in a Backblaze B2 bucket of its own (free up to 10 GB,
+# without a card). Not a workflow artifact: on a public repo anyone logged in to GitHub may download those.
 #
 # Set up once:
-#   Cloudflare: a bucket `donegeon-backups` (not the photos' one), a lifecycle rule on it deleting objects after 30 days,
-#   and an R2 API token with Object Read & Write on that bucket only.
+#   Backblaze B2 (the account the photos use is fine, but not the photos' bucket):
+#     Buckets › Create a Bucket: private. Bucket names are shared by everyone on B2, so `donegeon-backups` may be taken:
+#       any free name will do, it goes in a secret below.
+#     That bucket's Lifecycle Settings › "Use custom lifecycle rules": prefix left empty, hide files 30 days after
+#       uploading, delete them 1 day after hiding. So a month of copies is kept.
+#     Application Keys › Add a New Application Key: that bucket only, Read and Write. B2 shows its applicationKey once.
 #   GitHub, Settings › Secrets and variables › Actions:
 #     BACKUP_DATABASE_URL          Neon's direct connection string (the host without -pooler: pg_dump wants a session)
-#     R2_ACCOUNT_ID                the Cloudflare account id
-#     R2_BACKUP_ACCESS_KEY_ID      that token's access key id
-#     R2_BACKUP_SECRET_ACCESS_KEY  and its secret
+#     BACKUP_S3_ENDPOINT           the bucket's "Endpoint" in B2's bucket list (s3.<region>.backblazeb2.com)
+#     BACKUP_S3_BUCKET             the bucket's name
+#     BACKUP_S3_ACCESS_KEY_ID      the key's keyID
+#     BACKUP_S3_SECRET_ACCESS_KEY  and its applicationKey
 #
 # Each run wakes Neon for about a minute. A failed run (Neon out of its month's compute, a wrong secret) mails the repo's
 # owner. GitHub turns scheduled workflows off after 60 days without a commit, with a mail first.
@@ -35,12 +40,13 @@ jobs:
       - name: Check the secrets
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
-          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
         run: |
           missing=""
-          for name in BACKUP_DATABASE_URL R2_ACCOUNT_ID R2_BACKUP_ACCESS_KEY_ID R2_BACKUP_SECRET_ACCESS_KEY; do
+          for name in BACKUP_DATABASE_URL BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -66,13 +72,20 @@ jobs:
           ls -l "$file"
           echo "FILE=$file" >> "$GITHUB_ENV"
 
-      - name: Upload to R2
+      - name: Upload to B2
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          # Newer AWS CLIs add checksums R2 may refuse; only when required, as Cloudflare advises.
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          # Newer AWS CLIs add checksums that services other than AWS may refuse; only when required.
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-        run: aws s3 cp "$FILE" "s3://donegeon-backups/$FILE" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+        # The endpoint is taken with or without https://. Its region is the part after "s3." (as backend
+        # lib/photoStore.ts reads it): the signature must name it.
+        run: |
+          host="${ENDPOINT#*://}"
+          host="${host%%/*}"
+          region="$(echo "$host" | sed -nE 's/^s3[.-]([a-z0-9-]+)\..*/\1/p')"
+          export AWS_DEFAULT_REGION="${region:-auto}"
+          aws s3 cp "$FILE" "s3://$BUCKET/$FILE" --endpoint-url "https://$host"

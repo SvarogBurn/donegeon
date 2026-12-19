@@ -661,7 +661,7 @@ model NoteFolder {
 }
 
 // A photo in a note or a task's note. The note's text holds a line that names it (`![caption](photo:<id> "…")`); its
-// bytes are kept in the photo store (lib/photoStore: Cloudflare R2, or a folder in development), sealed with the notes
+// bytes are kept in the photo store (lib/photoStore: an S3 bucket, or a folder in development), sealed with the notes
 // key when it is in an encrypted note. `owner` is the note or task whose last save named it ("note:<id>", "task:<id>");
 // a save that no longer names it stamps `unusedSince`, and it goes for good 30 days later (see purgePhotos).
 model Photo {
